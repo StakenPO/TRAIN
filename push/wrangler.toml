@@ -1,0 +1,18 @@
+name = "racion-push"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+ORIGINS = "https://stakenpo.github.io,http://localhost:8080,http://127.0.0.1:8080"
+VAPID_SUBJECT = "https://stakenpo.github.io/TRAIN/"
+# Открытый ключ VAPID; закрытый хранится в секрете VAPID_PRIVATE (wrangler secret put)
+VAPID_PUBLIC = "BNRZvy8JH1UhS4dYAAAfGJMFcn6d2YWw6oneyeGRqrR1Oyv-Z17sWfnCd9fEvrQflnVYyHOSZkkun6_ZSbyhALc"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "racion-push"
+database_id = "2b1f958d-d3cf-45ce-b813-9e80b56b6b76"

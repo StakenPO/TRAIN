@@ -1011,6 +1011,22 @@ button.shi-m:active{opacity:.6}
 .gc-bot .pill{background:none;padding:0;font-size:13px;font-weight:600}.gc-dev{font-size:13px;color:var(--muted);font-weight:500}.gc-k{font-size:17px;font-weight:650}
 .gen-left .num.big{color:var(--ink)}.gen-left .of,.gl-m{color:var(--muted)}.gl-m b,.card.slab .note b{color:var(--ink)}
 
+/* Плавные изменения на месте: экран больше не пересоздаётся целиком */
+.fresh{animation:freshIn 280ms var(--ease) both}
+@keyframes freshIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.dm-b i,.bar>i,.bar i{transition:width 500ms var(--ease)}
+.meal{transition:box-shadow 240ms var(--ease),background-color 240ms var(--ease)}
+.cell-a,.btn{transition:transform 90ms var(--ease),background-color 200ms var(--ease),color 200ms var(--ease)}
+.dayb,.pill,.seg button{transition:background-color 200ms var(--ease),color 200ms var(--ease)}
+.rg-fg{transition:stroke-dashoffset 600ms var(--ease),stroke 300ms var(--ease)}
+/* «Уменьшить движение»: без сдвигов, но заполнение и проявление остаются — они не двигают экран */
+@keyframes freshFade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.fresh{animation:freshFade 200ms var(--ease) both}}
+/* Итог дня в «Рационе»: съеденное поверх светлой подложки плана */
+.dm-b{position:relative}
+.dm-b i{position:relative}
+.dm-b i.pl{position:absolute;left:0;top:0;bottom:0;opacity:.28}
+.ds-plan{font-size:13px;color:var(--muted);margin-top:-4px}
 /* Плашка «Отменить» над таб-баром */
 .toast{position:fixed;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
 body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-bottom,0px))}
@@ -1317,11 +1333,72 @@ function render(){
   const body = tab==="day"?viewDay():tab==="dishes"?viewDishes():tab==="products"?viewProducts():tab==="shop"?viewShop():tab==="stock"?viewStock()
     :tab==="workout"?viewWorkout():tab==="program"?viewProgram():tab==="history"?viewHistory():tab==="today"?viewToday():tab==="calendar"?viewCalendar():tab==="analytics"?viewAnalytics():tab==="photos"?viewPhotos():tab==="weight"?viewWeight():tab==="compare"?viewCompare():viewGoal();
   const seg=navSeg(), back=tab==="goal"?`<button class="navback" data-act="${gPage?"gback":"back"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${gPage?"Профиль":"Назад"}</button>`:"";
-  v.innerHTML = back+(body.includes("</header>")?body.replace("</header>","</header>"+seg):seg+body);
+  const html = back+(body.includes("</header>")?body.replace("</header>","</header>"+seg):seg+body);
+  const vk=mode+"|"+tab+"|"+(tab==="stock"?stView:"")+"|"+(tab==="goal"?gPage||"":"");
+  if(vk!==render._k||!v.firstChild){
+    /* Новый экран: собрать заново и коротко проявить */
+    render._k=vk; v.innerHTML=html; v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
+    clearTimeout(render._t); render._t=setTimeout(()=>v.classList.remove("enter"),260);
+  } else {
+    /* Тот же экран: поменять только то, что изменилось, — без мигания, с плавными переходами */
+    const tpl=document.createElement("template"); tpl.innerHTML=html; v.classList.remove("enter"); morphKids(v,tpl.content);
+  }
   animateSegs(v);
-  const vk=mode+"|"+tab+"|"+(tab==="stock"?stView:""); if(vk!==render._k){render._k=vk; v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter")}
   renderRest();
   hydratePhotos(v);
+}
+
+/* ---------- Обновление экрана без пересоздания ----------
+   Узлы сопоставляются по порядку (и по id/data-key, если есть), меняются атрибуты и текст.
+   Так работают CSS-переходы (кольцо, полоски), не прыгает прокрутка, не перезагружаются фото.
+   Новые элементы мягко появляются, изменившиеся числа плавно досчитываются. */
+const mKey=n=>n.nodeType===1?(n.id||n.getAttribute("data-key")||null):null;
+const mSame=(a,b)=>a.nodeType===b.nodeType&&a.nodeName===b.nodeName;
+function morphKids(p,np){
+  const old=[...p.childNodes], keyed=new Map(), used=new Set(), out=[]; let i=0;
+  old.forEach(n=>{const k=mKey(n); if(k) keyed.set(k,n)});
+  [...np.childNodes].forEach(nn=>{
+    const k=mKey(nn); let m=null;
+    if(k){const c=keyed.get(k); if(c&&!used.has(c)&&mSame(c,nn)) m=c}
+    else {while(i<old.length&&(used.has(old[i])||mKey(old[i]))) i++; if(i<old.length&&mSame(old[i],nn)){m=old[i]; i++}}
+    if(m){used.add(m); morphNode(m,nn); out.push(m)}
+    else {if(nn.nodeType===1&&nn.nodeName!=="BR"&&!(nn instanceof SVGElement)) nn.classList.add("fresh"); out.push(nn)}
+  });
+  old.forEach(n=>{if(!used.has(n)) n.remove()});
+  out.forEach((n,j)=>{if(p.childNodes[j]!==n) p.insertBefore(n,p.childNodes[j]||null)});
+}
+function morphNode(a,b){
+  if(a.nodeType===3){if(a.nodeValue!==b.nodeValue||(a._tw&&a._to!==b.nodeValue)) morphText(a,b.nodeValue); return}
+  if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue) a.nodeValue=b.nodeValue; return}
+  const keepSrc=a.nodeName==="IMG"&&a.getAttribute("data-pid")&&a.getAttribute("data-pid")===b.getAttribute("data-pid");
+  for(const at of [...a.attributes]){
+    if(b.hasAttribute(at.name)||(keepSrc&&at.name==="src")) continue;
+    a.removeAttribute(at.name);
+  }
+  for(const at of [...b.attributes]) if(a.getAttribute(at.name)!==at.value) a.setAttribute(at.name,at.value);
+  const focused=a===document.activeElement;
+  if(a.nodeName==="INPUT"&&!focused){
+    if(a.type==="checkbox"||a.type==="radio") a.checked=b.hasAttribute("checked");
+    else {const v=b.getAttribute("value")||""; if(a.value!==v) a.value=v}
+  }
+  if(a.nodeName==="TEXTAREA"){if(!focused&&a.value!==b.value) a.value=b.value; return}
+  morphKids(a,b);
+  if(a.nodeName==="SELECT"&&a!==document.activeElement){const sel=b.querySelector("option[selected]"); if(sel) a.value=sel.getAttribute("value")??sel.textContent}
+}
+document.addEventListener("animationend",e=>{if(e.target.classList&&e.target.classList.contains("fresh")) e.target.classList.remove("fresh")});
+/* Число в .num меняется плавно: 412 → 1055 за 0,45 с */
+const NUM_RE=/^(\D*?)(-?\d[\d   ]*)(\D*)$/;
+function morphText(t,to){
+  const el=t.parentNode, from=t.nodeValue; if(t._tw) cancelAnimationFrame(t._tw); t._tw=0; t._to=to;
+  const ma=from.match(NUM_RE), mb=to.match(NUM_RE);
+  if(!el||!el.closest||!el.closest(".num")||!ma||!mb||ma[1]!==mb[1]||ma[3]!==mb[3]){t.nodeValue=to; return}
+  const x0=+ma[2].replace(/\D/g,"")*(ma[2].trim()[0]==="-"?-1:1), x1=+mb[2].replace(/\D/g,"")*(mb[2].trim()[0]==="-"?-1:1);
+  if(!isFinite(x0)||!isFinite(x1)||Math.abs(x1-x0)<2){t.nodeValue=to; return}
+  const t0=performance.now(), D=450;
+  const step=now=>{const k=Math.min(1,(now-t0)/D), e=1-Math.pow(1-k,3);
+    if(k>=1){t.nodeValue=to; t._tw=0; return}
+    t.nodeValue=mb[1]+Math.round(x0+(x1-x0)*e)+mb[3]; t._tw=requestAnimationFrame(step)};
+  t._tw=requestAnimationFrame(step);
 }
 
 function macroRow(lbl,val,tgt,cls,unit){
@@ -1337,20 +1414,24 @@ function viewDay(){
   const fmt=now.toLocaleDateString("ru-RU",{day:"numeric",month:"long"}), cyc=cycleDelta(d);
   let h=`<header class="toprow"><div><div class="eyebrow">${isToday?"Сегодня, "+fmt:"План на день недели"}</div><h1>${WDF[d][0].toUpperCase()+WDF[d].slice(1)}</h1></div><div class="hdr-acts"><button class="hbtn" data-act="day_add" aria-label="Добавить в этот день"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>`;
   h+=`<nav class="week" aria-label="Дни недели">${WD.map((w,i)=>`<button class="dayb${i===todayIdx?" today":""}${isStd(i)?"":" mod"}" data-act="day" data-d="${i}" aria-pressed="${i===d}" aria-label="${WDF[i]}${isStd(i)?"":", изменён"}"><span class="wd">${w}</span><span class="k num">${r(dayTotal(i)[0])}</span></button>`).join("")}</nav>`;
-  const mt=(l,v,t,cls)=>`<div class="dm"><span class="dm-l">${l}</span><span class="dm-v num">${r(v)}<small> / ${r(t)} г</small></span><span class="dm-b ${cls}"><i style="width:${Math.min(100,t>0?v/t*100:0)}%"></i></span></div>`;
-  h+=`<section class="card dsum" aria-label="Итог дня">
-    <div class="ds-top"><div><span class="num ds-k">${r(tot[0])}</span><span class="ds-of"> из ${r(T.kcal)} ккал${cyc?(cyc>0?" · трен.":" · отдых"):""}</span></div><span class="pill ${st}">${stTxt}</span></div>
-    <div class="ds-m">${mt("Белок",tot[1],T.p,"p")}${mt("Жиры",tot[2],T.f,"f")}${mt("Углеводы",tot[3],T.c,"c")}</div>
+  /* Сегодня: сколько уже съедено из нормы; светлая подложка в полоске — сколько будет по плану к вечеру.
+     Другие дни: только план. */
+  const fact=isToday?factToday():null, shown=fact||tot, pct=(v,t)=>Math.min(100,t>0?v/t*100:0);
+  const mt=(l,i,t,cls)=>`<div class="dm"><span class="dm-l">${l}</span><span class="dm-v num">${r(shown[i])}<small> / ${r(t)} г</small></span><span class="dm-b ${cls}">${fact?`<i class="pl" style="width:${pct(tot[i],t)}%"></i>`:""}<i style="width:${pct(shown[i],t)}%"></i></span></div>`;
+  h+=`<section class="card dsum" data-key="dsum" aria-label="Итог дня">
+    <div class="ds-top"><div>${fact?`<div class="eyebrow">Съедено сегодня</div>`:""}<span class="num ds-k">${r(shown[0])}</span><span class="ds-of"> из ${r(T.kcal)} ккал${cyc?(cyc>0?" · трен.":" · отдых"):""}</span></div><span class="pill ${st}">${fact?"план: ":""}${stTxt}</span></div>
+    <div class="ds-m">${mt("Белок",1,T.p,"p")}${mt("Жиры",2,T.f,"f")}${mt("Углеводы",3,T.c,"c")}</div>
+    ${fact?`<div class="ds-plan">По плану за день <span class="num">${r(tot[0])}</span> ккал · Б <span class="num">${r(tot[1])}</span> · Ж <span class="num">${r(tot[2])}</span> · У <span class="num">${r(tot[3])}</span></div>`:""}
     ${isStd(d)?"":`<button class="lnk" data-act="restore">Вернуть стандартный день</button>`}
   </section>`;
   if(pLow||fHigh||issues){
     const t=[pLow?`Белка меньше цели на ${r(T.p-tot[1])} г`:"",fHigh?`Жиров больше нормы на ${r(tot[2]-T.f)} г`:""].filter(Boolean).join(". ")||"День не попадает в цель";
-    h+=`<section class="card issue"><span class="is-t">${t}</span>${issues?`<button class="cell-a" data-act="balbtn">Подогнать</button>`:""}</section>`;
+    h+=`<section class="card issue" data-key="issue"><span class="is-t">${t}</span>${issues?`<button class="cell-a" data-act="balbtn">Подогнать</button>`:""}</section>`;
   }
   S.slots.forEach((s,si)=>{
     const vi=vIdx(s,d), v=s.variants[vi], m=sumItems(v.items);
     const done=isToday&&S.eaten.done.includes(s.key);
-    h+=`<article class="meal${done?" eaten":""}">
+    h+=`<article class="meal${done?" eaten":""}" data-key="meal-${esc(s.key)}">
       <div class="mhead"><div class="t"><div class="mname">${esc(s.name)}</div><button class="dish" data-act="choose" data-s="${si}" aria-label="Блюдо: ${esc(v.name)}. Выбрать другое">${esc(v.name)}<span class="dchev" aria-hidden="true"></span></button></div><div class="mk"><span class="num">${r(m[0])}</span> ккал</div></div>
       <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid);return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?esc(p.name):"Удалённый продукт"}${hintFor(it)?`<span class="h">${hintFor(it)}</span>`:""}</span><span class="g num">${r(it.g)} г</span></button></li>`}).join("")}
         <li><button class="item add" data-act="add" data-s="${si}">Добавить продукт</button></li></ul>
@@ -2952,9 +3033,9 @@ function viewToday(){
   const mt=(l,v,t,cls)=>`<div class="dm"><span class="dm-t"><span class="dm-l">${l}</span><span class="dm-v num">${r(v)}<small> / ${r(t)} г</small></span></span><span class="dm-b ${cls}"><i style="width:${Math.min(100,t>0?v/t*100:0)}%"></i></span></div>`;
   let h=`<header class="toprow"><div><div class="eyebrow">${dstr[0].toUpperCase()+dstr.slice(1)}</div><h1>${greet}</h1></div><div class="hdr-acts"><button class="hbtn" data-act="td_add" aria-label="Добавить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>`;
   h+=remindHtml();
-  h+=`<section class="dayhero tap" data-act="td_go" data-m="food" data-t="day" role="button" tabindex="0" aria-label="Открыть рацион на сегодня">
+  h+=`<section class="dayhero tap" data-key="dayhero" data-act="td_go" data-m="food" data-t="day" role="button" tabindex="0" aria-label="Открыть рацион на сегодня">
     <div class="dh-top">
-      <div class="ring" role="img" aria-label="Съедено ${r(fact[0])} из ${r(T.kcal)} ккал"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="rg-bg"/><circle cx="60" cy="60" r="52" class="rg-fg${over?" over":""}" stroke-dasharray="${RC.toFixed(1)}" stroke-dashoffset="${(RC*(1-pct)).toFixed(1)}"/></svg>
+      <div class="ring" role="img" aria-label="Съедено ${r(fact[0])} из ${r(T.kcal)} ккал"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="rg-bg"/><circle cx="60" cy="60" r="52" class="rg-fg${over?" over":""}" stroke-dasharray="${RC.toFixed(1)}" style="stroke-dashoffset:${(RC*(1-pct)).toFixed(1)}"/></svg>
         <div class="ring-c"><span class="num${over?" t-bad":""}">${r(Math.abs(left))}</span><small>${over?"сверх нормы":"осталось"}</small></div></div>
       <div class="dh-m">${mt("Белок",fact[1],T.p,"p")}${mt("Жиры",fact[2],T.f,"f")}${mt("Углеводы",fact[3],T.c,"c")}</div>
     </div>
@@ -2963,16 +3044,16 @@ function viewToday(){
 
   const next=S.slots.find(s=>!S.eaten.done.includes(s.key));
   if(next){const si=S.slots.indexOf(next), v=mealFor(next,d), m=sumItems(v.items);
-    h+=`<section class="card nextm"><div class="nm-h"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
+    h+=`<section class="card nextm" data-key="nextm"><div class="nm-h" data-key="nm-${next.key}"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
       <div class="nm-items">${v.items.map(it=>{const p=P(it.pid); return `<div class="nm-i"><span>${p?esc(p.name.split(" (")[0]):"?"}</span><span class="num">${hintFor(it)?`<small>${hintFor(it)}</small> `:""}${r(it.g)} г</span></div>`}).join("")}</div>
       <div class="nm-f"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}">Другое блюдо</button>`}</div>${!S.eaten.done.length&&!ex.length&&yesterday().has?`<button class="lnk rep-l" data-act="rep_open">Как вчера</button>`:""}</section>`;
-  } else h+=`<section class="card nextm done"><div class="nm-t">Все приёмы отмечены</div><button class="lnk" data-act="x_open">Добавить съеденное вне плана</button></section>`;
+  } else h+=`<section class="card nextm done" data-key="nextm"><div class="nm-t">Все приёмы отмечены</div><button class="lnk" data-act="x_open">Добавить съеденное вне плана</button></section>`;
 
   const doneSlots=S.slots.filter(s=>S.eaten.done.includes(s.key));
   if(doneSlots.length||ex.length){
-    h+=`<div class="grp">Съедено сегодня</div><section class="card cells">${doneSlots.map(s=>{const v=mealFor(s,d), m=sumItems(v.items);
-      return `<div class="row frow"><span class="w"><span class="n">${esc(s.name)}</span><span class="h">${esc(v.name)}</span></span><span class="r num">${r(m[0])} ккал</span><button class="x" data-act="eat" data-k="${s.key}" aria-label="Отменить отметку «${esc(s.name)}»">↺</button></div>`}).join("")}
-      ${ex.map(x=>`<div class="row frow"><span class="w"><span class="n">${esc(x.name)}</span><span class="h">Вне плана${x.g?" · "+r(x.g)+" г":""}</span></span><span class="r num">${r(x.kcal)} ккал</span><button class="x" data-act="x_del" data-id="${x.id}" aria-label="Удалить «${esc(x.name)}»">✕</button></div>`).join("")}</section>`;
+    h+=`<div class="grp" data-key="ate-h">Съедено сегодня</div><section class="card cells" data-key="ate">${doneSlots.map(s=>{const v=mealFor(s,d), m=sumItems(v.items);
+      return `<div class="row frow" data-key="ate-${s.key}"><span class="w"><span class="n">${esc(s.name)}</span><span class="h">${esc(v.name)}</span></span><span class="r num">${r(m[0])} ккал</span><button class="x" data-act="eat" data-k="${s.key}" aria-label="Отменить отметку «${esc(s.name)}»">↺</button></div>`}).join("")}
+      ${ex.map(x=>`<div class="row frow" data-key="ax-${x.id}"><span class="w"><span class="n">${esc(x.name)}</span><span class="h">Вне плана${x.g?" · "+r(x.g)+" г":""}</span></span><span class="r num">${r(x.kcal)} ккал</span><button class="x" data-act="x_del" data-id="${x.id}" aria-label="Удалить «${esc(x.name)}»">✕</button></div>`).join("")}</section>`;
   }
 
   /* Остальное на сегодня: одна группа строк */
@@ -2991,7 +3072,7 @@ function viewToday(){
   const lastRep=entriesAsc().slice(-1)[0], due=!lastRep||daysBetween(lastRep.date,isoToday())>=30;
   if(due) cells+=cell(ICON.photos,`data-act="td_go" data-m="body" data-t="photos"`,lastRep?"Пора сделать фотоотчёт":"Первый фотоотчёт",lastRep?"Прошло "+daysBetween(lastRep.date,isoToday())+" дн. с прошлого":"Точка старта, чтобы видеть изменения","");
   if(Object.keys(ST().items).some(id=>stG(id)>0)) cells+=cell(ICON.stock,`data-act="td_go" data-m="food" data-t="stock" data-sv="gen"`,"Что приготовить","Из того, что есть дома, под остаток КБЖУ","");
-  h+=`<section class="card cells">${cells}</section>`;
+  h+=`<section class="card cells" data-key="tdcells">${cells}</section>`;
   return h;
 }
 function menuSheet(title,items){
@@ -3870,14 +3951,76 @@ function remindDue(){
 }
 function remindHtml(){
   const due=remindDue(); if(!due.length) return "";
-  return `<section class="card cells rmd" aria-label="Напоминания">${due.map(x=>`<div class="cell"><div class="cell-m"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${x.icon}</svg></span><span class="w"><span class="n">${esc(x.title)}</span><span class="h">${x.sub}</span></span></div>${x.btn}<button class="x" data-act="rm_hide" data-id="${x.id}" aria-label="Скрыть до завтра">✕</button></div>`).join("")}</section>`;
+  return `<section class="card cells rmd" data-key="rmd" aria-label="Напоминания">${due.map(x=>`<div class="cell"><div class="cell-m"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${x.icon}</svg></span><span class="w"><span class="n">${esc(x.title)}</span><span class="h">${x.sub}</span></span></div>${x.btn}<button class="x" data-act="rm_hide" data-id="${x.id}" aria-label="Скрыть до завтра">✕</button></div>`).join("")}</section>`;
 }
 function viewRemind(head){
   const R=remindCfg(), items=[["weight","Вес"],...S.slots.map(s=>[s.key,s.name]),["train","Тренировка"]];
   return head("Напоминания")+`<section class="card cells"><label class="selrow solo"><span>Показывать напоминания</span><input type="checkbox" class="sw" data-rm="on"${R.on?" checked":""}></label></section>
     ${R.on?`<div class="grp">Когда</div><section class="card cells">${items.map(([k,l])=>`<div class="selrow rmrow"><label class="rm-l"><input type="checkbox" class="sw" data-rm="${k}"${R.items[k].on?" checked":""}><span>${esc(l)}</span></label><input type="time" class="rm-t" data-rmt="${k}" value="${esc(R.items[k].t)}" aria-label="Время: ${esc(l)}"${R.items[k].on?"":" disabled"}></div>`).join("")}</section>`:""}
-    <p class="note">Когда время пройдёт, а дело не сделано, на экране «Сегодня» появится напоминание с кнопкой. Тренировка напоминает только в дни, когда она стоит по плану.</p>`;
+    <p class="note">Когда время пройдёт, а дело не сделано, на экране «Сегодня» появится напоминание с кнопкой. Тренировка напоминает только в дни, когда она стоит по плану.</p>
+    <div class="grp">Уведомления на телефон</div>${pushCard()}`;
 }
+
+/* ==================== PUSH-УВЕДОМЛЕНИЯ ==================== */
+/* Сервер: push/ в репозитории (Cloudflare Worker). Ему уходят только время напоминаний, названия приёмов
+   и тренировок по дням недели и отметки «сделано сегодня»; еда, граммы и вес остаются на телефоне. */
+const PUSH_URL="https://racion-push.racion-app.workers.dev";
+const PUSH_KEY="BNRZvy8JH1UhS4dYAAAfGJMFcn6d2YWw6oneyeGRqrR1Oyv-Z17sWfnCd9fEvrQflnVYyHOSZkkun6_ZSbyhALc";
+const pushOk=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+function pushGet(){try{return JSON.parse(localStorage.getItem("ration_push")||"null")}catch(e){return null}}
+function pushSet(v){try{v?localStorage.setItem("ration_push",JSON.stringify(v)):localStorage.removeItem("ration_push")}catch(e){}}
+function pushCard(){
+  const P_=pushGet(), msg=`<div id="pushMsg"></div>`;
+  if(!pushOk()) return `<section class="card"><div class="nm-t" style="font-size:17px">${isIOS&&!STANDALONE?"Откройте с экрана «Домой»":"Браузер не поддерживает"}</div><div class="sub">${isIOS&&!STANDALONE?"На iPhone уведомления приходят только приложению на экране «Домой»: в Safari нажмите «Поделиться» → «На экран „Домой“», затем откройте его оттуда.":"Откройте приложение в Safari на iPhone (с экрана «Домой») или в Chrome."}</div></section>`;
+  if(Notification.permission==="denied") return `<section class="card"><div class="nm-t" style="font-size:17px">Уведомления запрещены</div><div class="sub">Разрешите их в настройках телефона: Настройки → Уведомления → Рацион.</div></section>`;
+  if(!P_) return `<section class="card"><div class="sub">Напоминания будут приходить, даже когда приложение закрыто. Если дело уже отмечено, напоминания не будет.</div><button class="btn primary block" data-act="push_on">Включить уведомления</button>${msg}</section>`;
+  return `<section class="card"><div class="ds-top" style="align-items:center"><div><div class="nm-t" style="font-size:17px">Включены на этом устройстве</div><div class="sub">${remindCfg().on?"Приходят по времени выше":"Сейчас все напоминания выключены"}</div></div></div>
+    <div class="grid2"><button class="btn block" data-act="push_test">Проверить</button><button class="btn block" data-act="push_off">Выключить</button></div>${msg}</section>`;
+}
+function pushMsg(t,warn){const el=document.getElementById("pushMsg"); if(el) el.innerHTML=t?`<div class="hint${warn?" warn":""}">${t}</div>`:""}
+function pushPayload(sub){
+  const R=remindCfg(); ensureToday(); const Tr=TR(), td=todayTraining();
+  const done=[...S.eaten.done]; if(weightsAsc().some(x=>x.date===isoToday())) done.push("weight"); if(Tr.sessions.some(x=>x.date===dateKey)) done.push("train");
+  return {sub, tz:Intl.DateTimeFormat().resolvedOptions().timeZone,
+    cfg:{on:R.on, items:R.items, names:Object.fromEntries(S.slots.map(s=>[s.key,s.name])), week:Tr.week.map(id=>{const d=id&&dayById(id); return d?d.name:null})},
+    day:{date:isoToday(), done, off:S.slots.filter(s=>!mealFor(s,todayIdx).items.length).map(s=>s.key), train:td?td.name:null}};
+}
+async function pushPost(path,body){const r=await fetch(PUSH_URL+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw Object.assign(new Error(j.error||("HTTP "+r.status)),{status:r.status}); return j}
+let pushTimer=null, pushSig="";
+function pushSoon(){const P_=pushGet(); if(!P_||!S) return; clearTimeout(pushTimer); pushTimer=setTimeout(pushSync,1500)}
+async function pushSync(){
+  const P_=pushGet(); if(!P_||!S||navigator.onLine===false) return;
+  const body=pushPayload(P_.sub), sig=JSON.stringify(body); if(sig===pushSig) return;
+  try{await pushPost("/sub",body); pushSig=sig}catch(e){}
+}
+async function pushOn(){
+  pushMsg("Подключаю…");
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){render(); return}
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:PUSH_KEY});
+    const s=sub.toJSON(), j=await pushPost("/sub",pushPayload(s));
+    pushSet({id:j.id,sub:s}); pushSig=""; render(); pushMsg("Готово. Нажмите «Проверить», чтобы получить пробное уведомление.");
+  }catch(e){pushMsg("Не получилось включить: "+esc(e.message||String(e))+". Проверьте интернет и попробуйте ещё раз.",true)}
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="push_on"){pushOn(); return}
+  if(a==="push_test"){const P_=pushGet(); if(!P_) return; pushMsg("Отправляю…");
+    try{await pushSync(); const j=await pushPost("/test",{id:P_.id}); pushMsg(j.status>=200&&j.status<300?"Отправлено. Уведомление придёт через несколько секунд.":"Сервис уведомлений ответил кодом "+j.status+". Выключите и включите уведомления снова.",!(j.status>=200&&j.status<300))}
+    catch(err){if(err.status===404){pushSet(null); render(); return} pushMsg("Нет связи с сервером уведомлений.",true)} return}
+  if(a==="push_off"){const P_=pushGet(); pushSet(null); pushSig=""; render();
+    try{const reg=await navigator.serviceWorker.ready, sub=await reg.pushManager.getSubscription(); if(sub) await sub.unsubscribe()}catch(x){}
+    if(P_) pushPost("/unsub",{id:P_.id}).catch(()=>{}); return}
+});
+/* Отметки и настройки уходят на сервер после каждого изменения данных */
+{const commitBase=commit; commit=function(rr){commitBase(rr); pushSoon()}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden) pushSoon()});
+/* Если браузер сам отозвал подписку, показываем, что уведомления выключены */
+if(pushGet()&&pushOk()) navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub){pushSet(null); if(tab==="goal") render()} else pushSoon()}).catch(()=>{});
 document.addEventListener("change",e=>{const t=e.target; if(!S||!t.dataset) return;
   if(t.dataset.rm){const R=remindCfg(); if(t.dataset.rm==="on") R.on=t.checked; else R.items[t.dataset.rm].on=t.checked; commit(); return}
   if(t.dataset.rmt&&t.value){remindCfg().items[t.dataset.rmt].t=t.value; commit(false); return}

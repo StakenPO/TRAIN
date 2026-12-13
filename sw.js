@@ -1,6 +1,6 @@
 // Работа без интернета. Страница берётся из сети, если она есть (так обновления видны сразу),
 // иначе из сохранённой копии. При обновлении файлов поменяйте номер версии.
-const CACHE="racion-v25";
+const CACHE="racion-v27";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"}))))); self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim()});
@@ -21,5 +21,20 @@ self.addEventListener("fetch",e=>{
     const hit=await c.match(req,{ignoreSearch:true});
     const net=fetch(req).then(r=>{ if(r&&(r.ok||r.type==="opaque")) c.put(req,r.clone()); return r }).catch(()=>hit);
     return hit||net;
+  }));
+});
+
+// Напоминания с сервера (push/). На iPhone каждое push-сообщение обязано показать уведомление.
+self.addEventListener("push",e=>{
+  let d={}; try{d=e.data?e.data.json():{}}catch(err){d={body:e.data?e.data.text():""}}
+  e.waitUntil(self.registration.showNotification(d.title||"Мой рацион",{body:d.body||"",tag:d.tag||"racion",icon:"icon-192.png",badge:"icon-192.png",data:{url:d.url||"./"}}));
+});
+self.addEventListener("notificationclick",e=>{
+  e.notification.close();
+  const url=new URL((e.notification.data&&e.notification.data.url)||"./",self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(list=>{
+    const c=list.find(x=>x.url.startsWith(self.registration.scope));
+    if(c) return c.navigate(url).then(w=>(w||c).focus()).catch(()=>c.focus());
+    return self.clients.openWindow(url);
   }));
 });
