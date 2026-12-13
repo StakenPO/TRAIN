@@ -1011,6 +1011,35 @@ button.shi-m:active{opacity:.6}
 .gc-bot .pill{background:none;padding:0;font-size:13px;font-weight:600}.gc-dev{font-size:13px;color:var(--muted);font-weight:500}.gc-k{font-size:17px;font-weight:650}
 .gen-left .num.big{color:var(--ink)}.gen-left .of,.gl-m{color:var(--muted)}.gl-m b,.card.slab .note b{color:var(--ink)}
 
+/* Плашка «Отменить» над таб-баром */
+.toast{position:fixed;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-bottom,0px))}
+body.notabs .toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.toast .in{pointer-events:auto;max-width:516px;width:100%;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:var(--r-md);padding:8px 8px 8px 16px;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.toast .tt{flex:1;min-width:0;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast button{appearance:none;border:0;background:none;color:var(--accent-soft);font:inherit;font-size:15px;font-weight:650;padding:8px 12px;min-height:40px;border-radius:var(--r-sm);cursor:pointer}
+.toast button:active{background:rgba(127,127,127,.25)}
+.toast.show .in{animation:toastIn 220ms var(--ease)}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+/* Напоминания на «Сегодня» */
+.rmd{background:var(--warn-soft)}
+.rmd .cell-m{cursor:default}
+.rmd .ci{background:var(--surface);color:var(--warn)}
+.rmd .cell-a{background:var(--surface);color:var(--ink)}
+.rmd .x{flex:none}
+.rep-l{align-self:center}
+/* Переключатель и время в настройках напоминаний */
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:99px;background:var(--raise);position:relative;cursor:pointer;margin:0;transition:background-color 180ms var(--ease)}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform 180ms var(--ease)}
+.sw:checked{background:var(--accent)}
+.sw:checked::after{transform:translateX(20px)}
+.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rmrow{padding-right:0}
+.rm-l{display:flex;align-items:center;gap:12px;cursor:pointer;min-width:0}
+.rm-t{appearance:none;-webkit-appearance:none;border:0;background:var(--raise);color:var(--ink);font:inherit;font-size:17px;font-variant-numeric:tabular-nums;border-radius:var(--r-sm);padding:6px 10px;min-height:36px}
+.rm-t:disabled{opacity:.4}
+@media (prefers-reduced-motion: reduce){.toast.show .in{animation:none}.sw,.sw::after{transition:none}}
+
 @media (prefers-reduced-motion: reduce){
   .sheet,.shade,.sheetwrap.closing .sheet,.sheetwrap.closing .shade,#view.enter>*{animation:none!important}
   .btn:active,.opt:active,.item:active,.row:active,.gcard:active,.qa-b:active,.avatar:active,.tab:active .ti{transform:none}
@@ -1033,6 +1062,7 @@ img{max-width:100%}
 
 <nav class="tabs" aria-label="Разделы"><div class="in" id="tabsIn"></div></nav>
 <div class="restbar" id="restBar" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="viewer" id="viewer" hidden></div>
 
 <div class="sheetwrap" id="sheet" hidden>
@@ -1497,6 +1527,7 @@ const G_ICON={
   food:'<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M12 7c0-1.4 1-1.4 1-3"/>',
   calc:'<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h1M11.5 12h1M14.5 12h1M8.5 16h1M11.5 16h1M14.5 16h1"/>',
   acc:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  remind:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   look:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/>',
   backup:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/>'
 };
@@ -1528,6 +1559,7 @@ function viewGoal(){
     <button class="btn danger block" data-act="accdel">Удалить «${esc(accName)}»</button>
     <div id="accBox"></div>
     <p class="note tip">У каждого аккаунта свои данные, цель, продукты, блюда и рацион. Удобно, если приложением пользуется ещё кто-то или если хотите отдельный план, например для набора.</p>`;
+  if(gPage==="remind") return viewRemind(head);
   if(gPage==="look") return head("Оформление")+`<div class="grp">Тема</div><div class="seg" data-seg="theme">${[["auto","Как в системе"],["light","Светлая"],["dark","Тёмная"]].map(([v,l])=>`<button data-act="theme" data-v="${v}" aria-pressed="${themePref===v}">${l}</button>`).join("")}</div>
     <div class="grp">Подсказки</div><div class="seg" data-seg="tips"><button data-act="tips" data-v="0" aria-pressed="${!tipsOn}">Скрыть</button><button data-act="tips" data-v="1" aria-pressed="${tipsOn}">Показать</button></div>
     <p class="note">Подсказки — короткие пояснения под разделами и кнопками.</p>`;
@@ -1538,7 +1570,7 @@ function viewGoal(){
   <section class="card psum"><div class="ds-top"><div><span class="num ds-k">${r(T.kcal)}</span><span class="ds-of"> ккал в день</span></div><span class="pill neutral">${GOALS[p.goal]||""}</span></div>
     <div class="mmac num"><b>Белок ${r(T.p)} г</b> · жиры ${r(T.f)} г · углеводы ${r(T.c)} г</div></section>
   <div class="grp">План</div><section class="card cells gl">${row("goal","Цель",(GOALS[p.goal]||"")+pace)}${row("body","Параметры",`${esc(p.weight)} кг · ${esc(p.height)} см`)}${row("food","Питание",`Б ${String(p.pPerKg).replace(".",",")} · Ж ${String(p.fPerKg).replace(".",",")} г/кг`)}${row("calc","Расчёт нормы",num(p.manualKcal)>0?"своя":"авто")}</section>
-  <div class="grp">Приложение</div><section class="card cells gl">${row("acc","Аккаунты",ids.length>1?ids.length:"")}${row("look","Оформление",{auto:"Как в системе",light:"Светлая",dark:"Тёмная"}[themePref]||"")}${row("backup","Резервная копия","")}</section>`;
+  <div class="grp">Приложение</div><section class="card cells gl">${row("acc","Аккаунты",ids.length>1?ids.length:"")}${row("remind","Напоминания",remindCfg().on?"вкл.":"выкл.")}${row("look","Оформление",{auto:"Как в системе",light:"Светлая",dark:"Тёмная"}[themePref]||"")}${row("backup","Резервная копия","")}</section>`;
 }
 function recMacros(goal){return goal==="cut"?{p:2.0,f:0.7}:goal==="bulk"?{p:1.8,f:0.9}:{p:1.8,f:0.8}}
 function goalRes(){
@@ -2919,6 +2951,7 @@ function viewToday(){
   const over=left<-T.kcal*0.03, cyc=cycleDelta(d), exK=r(ex.reduce((a,x)=>a+num(x.kcal),0));
   const mt=(l,v,t,cls)=>`<div class="dm"><span class="dm-t"><span class="dm-l">${l}</span><span class="dm-v num">${r(v)}<small> / ${r(t)} г</small></span></span><span class="dm-b ${cls}"><i style="width:${Math.min(100,t>0?v/t*100:0)}%"></i></span></div>`;
   let h=`<header class="toprow"><div><div class="eyebrow">${dstr[0].toUpperCase()+dstr.slice(1)}</div><h1>${greet}</h1></div><div class="hdr-acts"><button class="hbtn" data-act="td_add" aria-label="Добавить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>`;
+  h+=remindHtml();
   h+=`<section class="dayhero tap" data-act="td_go" data-m="food" data-t="day" role="button" tabindex="0" aria-label="Открыть рацион на сегодня">
     <div class="dh-top">
       <div class="ring" role="img" aria-label="Съедено ${r(fact[0])} из ${r(T.kcal)} ккал"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="rg-bg"/><circle cx="60" cy="60" r="52" class="rg-fg${over?" over":""}" stroke-dasharray="${RC.toFixed(1)}" stroke-dashoffset="${(RC*(1-pct)).toFixed(1)}"/></svg>
@@ -2932,7 +2965,7 @@ function viewToday(){
   if(next){const si=S.slots.indexOf(next), v=mealFor(next,d), m=sumItems(v.items);
     h+=`<section class="card nextm"><div class="nm-h"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
       <div class="nm-items">${v.items.map(it=>{const p=P(it.pid); return `<div class="nm-i"><span>${p?esc(p.name.split(" (")[0]):"?"}</span><span class="num">${hintFor(it)?`<small>${hintFor(it)}</small> `:""}${r(it.g)} г</span></div>`}).join("")}</div>
-      <div class="nm-f"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}">Другое блюдо</button>`}</div></section>`;
+      <div class="nm-f"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}">Другое блюдо</button>`}</div>${!S.eaten.done.length&&!ex.length&&yesterday().has?`<button class="lnk rep-l" data-act="rep_open">Как вчера</button>`:""}</section>`;
   } else h+=`<section class="card nextm done"><div class="nm-t">Все приёмы отмечены</div><button class="lnk" data-act="x_open">Добавить съеденное вне плана</button></section>`;
 
   const doneSlots=S.slots.filter(s=>S.eaten.done.includes(s.key));
@@ -2964,9 +2997,11 @@ function viewToday(){
 function menuSheet(title,items){
   openSheet(title,`<div class="cells sheet-cells">${items.filter(Boolean).map(([act,icon,t,sub,extra])=>`<button class="cell-m" data-act="${act}" ${extra||""}><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${icon}</svg></span><span class="w"><span class="n">${t}</span><span class="h">${sub}</span></span></button>`).join("")}</div>`);
 }
-const IC_PLUS='<path d="M12 5v14M5 12h14"/>', IC_SCAN='<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"/>';
+const IC_REPEAT='<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/>';
+const IC_PLUS='<path d="M12 5v14M5 12h14"/>',IC_SCAN='<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"/>';
 function sheetAdd(){
-  menuSheet("Добавить",[["x_open",IC_PLUS,"Съел вне плана","Продукт из списка или вручную"],["newprod",IC_SCAN,"Новый продукт","По штрихкоду или с упаковки"],
+  menuSheet("Добавить",[["x_open",IC_PLUS,"Съел вне плана","Продукт из списка или вручную"],
+    yesterday().has?["rep_open",IC_REPEAT,"Как вчера","Меню и съеденное за вчера"]:null,["newprod",IC_SCAN,"Новый продукт","По штрихкоду или с упаковки"],
     ["td_wsheet",ICON.weight,"Вес","Записать взвешивание"],["td_go",ICON.photos,"Фотоотчёт","Фото, вес и талия",'data-m="body" data-t="photos"']]);
 }
 function sheetDayMenu(){
@@ -3756,6 +3791,128 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",e=>{const t=e.target; if(t.id==="bkFileIn"&&t.files&&t.files[0]){const fr=new FileReader(); fr.onload=()=>bkAsk(String(fr.result)); fr.readAsText(t.files[0]); t.value=""; return} if(t.dataset&&t.dataset.pf){S.profile[t.dataset.pf]=t.tagName==="SELECT"?num(t.value):t.value; commit(false); const gr=document.getElementById("goalRes"); if(gr) gr.innerHTML=goalRes()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!document.getElementById("sheet").hidden) closeSheet()});
 
+/* ==================== ОТМЕНА ПОСЛЕДНЕГО ДЕЙСТВИЯ ==================== */
+/* Перед действием запоминаем данные аккаунта; если действие их изменило, внизу на 5 секунд появляется «Отменить». */
+const UNDO_ACTS={
+  eat:b=>{const k=b.dataset.k, s=S.slots.find(x=>x.key===k); return S.eaten.done.includes(k)?`${s?s.name:"Приём"} отмечен`:"Отметка снята"},
+  x_recent:"Добавлено в съеденное", x_addp:"Добавлено в съеденное", x_addm:"Добавлено в съеденное", x_del:"Удалено из съеденного",
+  td_w:"Вес записан", w_add:"Вес записан", w_quick:"Вес записан",
+  rep_menu:"Меню как вчера", rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное"
+};
+let undoSnap=null, undoTimer=null;
+function snapState(){return {acc:ROOT.active, json:JSON.stringify(S)}}
+function offerUndo(before,label){
+  if(!before||before.acc!==ROOT.active||JSON.stringify(S)===before.json) return;
+  undoSnap=before; const el=document.getElementById("toast"); if(!el) return;
+  el.innerHTML=`<div class="in"><span class="tt">${esc(label)}</span><button data-act="undo">Отменить</button></div>`;
+  el.hidden=false; el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  clearTimeout(undoTimer); undoTimer=setTimeout(hideUndo,5000);
+}
+function hideUndo(){const el=document.getElementById("toast"); if(el){el.classList.remove("show"); el.hidden=true; el.innerHTML=""} undoSnap=null; clearTimeout(undoTimer)}
+function undoable(label,fn){const before=snapState(); fn(); offerUndo(before,typeof label==="function"?label():label)}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="undo"){const u=undoSnap; hideUndo(); if(u&&u.acc===ROOT.active){const st=fix(JSON.parse(u.json)); ROOT.accounts[ROOT.active].state=st; S=st; closeSheet(); commit()} return}
+  const lab=UNDO_ACTS[a]; if(!lab) return;
+  const before=snapState(); setTimeout(()=>offerUndo(before,typeof lab==="function"?lab(b):lab),0);
+},true);
+
+/* ==================== ПОВТОРИТЬ ВЧЕРАШНИЙ ДЕНЬ ==================== */
+const dkOf=d=>d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); // формат ключа S.extras, как dateKey
+function yesterday(){
+  const y=new Date(); y.setDate(y.getDate()-1);
+  const yIdx=(todayIdx+6)%7, yIso=isoOf(y), ex=(S.extras||{})[dkOf(y)]||[], log=(S.dayLog||{})[yIso];
+  const meals=S.slots.map(s=>{const pm=planMeal(yIso,s.key), tp=planMeal(isoToday(),s.key);
+    const v=pm?(pm.off?null:{name:pm.name,items:pm.items}):variantOf(s,yIdx);
+    return {s,v,locked:!!pm||!!tp,same:!pm&&!tp&&vIdx(s,yIdx)===vIdx(s,todayIdx)}});
+  return {yIdx,yIso,ex,log,meals,has:!!log||ex.length>0};
+}
+function sheetRepeat(){
+  const Y=yesterday(), change=Y.meals.filter(m=>!m.locked&&!m.same);
+  const rows=Y.meals.map(m=>`<div class="row" style="cursor:default"><span class="w"><span class="h">${esc(m.s.name)}</span><span class="n">${m.v?esc(m.v.name):"Пропуск"}</span></span><span class="r num">${m.v?r(sumItems(m.v.items)[0]):"–"}</span></div>`).join("");
+  const exRows=Y.ex.map((x,i)=>`<div class="row frow" style="cursor:default"><span class="w"><span class="n">${esc(x.name)}</span><span class="h">Вне плана${x.g?" · "+r(x.g)+" г":""} · ${r(x.kcal)} ккал</span></span><button class="cell-a" data-act="rep_x" data-i="${i}">Съел</button></div>`).join("");
+  openSheet("Как вчера",`<div class="note">${WDF[Y.yIdx][0].toUpperCase()+WDF[Y.yIdx].slice(1)}${Y.log?`: съедено <b class="num">${r(Y.log.k)}</b> из ${r(Y.log.tk)} ккал`:""}.</div>
+    <div class="list">${rows}</div>${exRows?`<span class="flabel">Вне плана</span><div class="list">${exRows}</div>`:""}
+    ${change.length?`<button class="btn primary block" data-act="rep_menu">Меню на сегодня как вчера</button><div class="note">Изменится ${change.length===1?"1 приём":change.length+" приёма"}. Вернуть обычное меню можно в «Рацион → Вернуть стандарт».</div>`:`<div class="note">Меню на сегодня уже такое же, как вчера.</div>`}
+    <button class="btn block" data-act="rep_all">Отметить всё как съеденное</button>`);
+}
+function repMenu(){const Y=yesterday(); Y.meals.forEach(m=>{if(!m.locked&&!m.same) S.schedule[todayIdx][m.s.key]=vIdx(m.s,Y.yIdx)})}
+function eatKey(k){ensureToday(); if(S.eaten.done.includes(k)) return; S.eaten.done.push(k); stockEatSlot(k)}
+const extraCopy=x=>({name:x.name,g:x.g||0,kcal:x.kcal,p:x.p,f:x.f,c:x.c,pid:x.pid||null,items:x.items||null});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="rep_open"){sheetRepeat(); return}
+  if(a==="rep_menu"){repMenu(); closeSheet(); commit(); return}
+  if(a==="rep_all"){const Y=yesterday(); repMenu(); Y.meals.forEach(m=>{if(m.v&&(m.locked?mealFor(m.s,todayIdx).items.length:m.v.items.length)) eatKey(m.s.key)}); Y.ex.forEach(x=>addExtra(extraCopy(x))); closeSheet(); commit(); return}
+  if(a==="rep_x"){const x=yesterday().ex[+b.dataset.i]; if(x){addExtra(extraCopy(x)); closeSheet(); commit()} return}
+});
+
+/* ==================== НАПОМИНАНИЯ ==================== */
+const RM_TIME={weight:"08:00",breakfast:"09:00",lunch:"13:30",snack:"16:30",dinner:"19:30",train:"18:00"};
+function remindCfg(){
+  if(!S.remind||typeof S.remind!=="object") S.remind={on:true,items:{}};
+  const R=S.remind; if(!R.items||typeof R.items!=="object") R.items={};
+  ["weight",...S.slots.map(s=>s.key),"train"].forEach(k=>{if(!R.items[k]) R.items[k]={on:true,t:RM_TIME[k]||"12:00"}});
+  return R;
+}
+const hmMin=t=>{const [h,m]=String(t||"0:0").split(":").map(Number); return (h||0)*60+(m||0)};
+function rmHidden(){try{const o=JSON.parse(localStorage.getItem("ration_rhide")||"{}"); return o.d===dateKey?o.ids||[]:[]}catch(e){return []}}
+function remindDue(){
+  const R=remindCfg(); if(!R.on) return []; const n=new Date(), mins=n.getHours()*60+n.getMinutes(), hid=rmHidden(), out=[];
+  const due=k=>R.items[k]&&R.items[k].on&&mins>=hmMin(R.items[k].t)&&!hid.includes(k);
+  if(due("weight")&&!weightsAsc().find(x=>x.date===isoToday())) out.push({id:"weight",icon:ICON.weight,title:"Взвеситься",sub:`В ${R.items.weight.t} · ещё не записан`,btn:`<button class="cell-a" data-act="td_wsheet">Записать</button>`});
+  ensureToday();
+  const late=S.slots.filter(s=>due(s.key)&&!S.eaten.done.includes(s.key)&&mealFor(s,todayIdx).items.length);
+  if(late.length){const s=late[0]; out.push({id:s.key,icon:ICON.dishes||IC_PLUS,title:s.name,sub:`В ${R.items[s.key].t} · не отмечен${late.length>1?`, и ещё ${late.length-1}`:""}`,btn:`<button class="cell-a" data-act="eat" data-k="${s.key}">Съел</button>`})}
+  const Tr=TR(), td=todayTraining();
+  if(due("train")&&td&&!Tr.active&&!Tr.sessions.some(x=>x.date===dateKey)) out.push({id:"train",icon:MODE_ICON.train,title:"Тренировка: "+esc(td.name),sub:`В ${R.items.train.t} · по плану`,btn:`<button class="cell-a" data-act="t_start" data-id="${td.id}">Начать</button>`});
+  return out;
+}
+function remindHtml(){
+  const due=remindDue(); if(!due.length) return "";
+  return `<section class="card cells rmd" aria-label="Напоминания">${due.map(x=>`<div class="cell"><div class="cell-m"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${x.icon}</svg></span><span class="w"><span class="n">${esc(x.title)}</span><span class="h">${x.sub}</span></span></div>${x.btn}<button class="x" data-act="rm_hide" data-id="${x.id}" aria-label="Скрыть до завтра">✕</button></div>`).join("")}</section>`;
+}
+function viewRemind(head){
+  const R=remindCfg(), items=[["weight","Вес"],...S.slots.map(s=>[s.key,s.name]),["train","Тренировка"]];
+  return head("Напоминания")+`<section class="card cells"><label class="selrow solo"><span>Показывать напоминания</span><input type="checkbox" class="sw" data-rm="on"${R.on?" checked":""}></label></section>
+    ${R.on?`<div class="grp">Когда</div><section class="card cells">${items.map(([k,l])=>`<div class="selrow rmrow"><label class="rm-l"><input type="checkbox" class="sw" data-rm="${k}"${R.items[k].on?" checked":""}><span>${esc(l)}</span></label><input type="time" class="rm-t" data-rmt="${k}" value="${esc(R.items[k].t)}" aria-label="Время: ${esc(l)}"${R.items[k].on?"":" disabled"}></div>`).join("")}</section>`:""}
+    <p class="note">Когда время пройдёт, а дело не сделано, на экране «Сегодня» появится напоминание с кнопкой. Тренировка напоминает только в дни, когда она стоит по плану.</p>`;
+}
+document.addEventListener("change",e=>{const t=e.target; if(!S||!t.dataset) return;
+  if(t.dataset.rm){const R=remindCfg(); if(t.dataset.rm==="on") R.on=t.checked; else R.items[t.dataset.rm].on=t.checked; commit(); return}
+  if(t.dataset.rmt&&t.value){remindCfg().items[t.dataset.rmt].t=t.value; commit(false); return}
+});
+document.addEventListener("click",e=>{const b=e.target.closest('[data-act="rm_hide"]'); if(!b||!S) return; const ids=rmHidden(); ids.push(b.dataset.id); try{localStorage.setItem("ration_rhide",JSON.stringify({d:dateKey,ids}))}catch(x){} render()});
+/* Пока открыт экран «Сегодня», раз в минуту проверяем, не пора ли что-то показать */
+let rmSig="";
+setInterval(()=>{if(!S||tab!=="today"||document.hidden||!document.getElementById("sheet").hidden) return; const sig=remindDue().map(x=>x.id).join(","); if(sig!==rmSig){rmSig=sig; render()}},60000);
+
+/* ==================== ЭКРАН НЕ ГАСНЕТ ВО ВРЕМЯ ТРЕНИРОВКИ ==================== */
+let wakeLock=null, wakeBusy=false, wakeFailAt=0;
+function syncWakeLock(){
+  const want=!!(S&&TR().active)&&!document.hidden;
+  if(want&&!wakeLock&&!wakeBusy&&navigator.wakeLock&&Date.now()-wakeFailAt>15000){
+    wakeBusy=true;
+    navigator.wakeLock.request("screen").then(l=>{wakeLock=l; l.addEventListener("release",()=>{if(wakeLock===l) wakeLock=null})}).catch(()=>{wakeFailAt=Date.now()}).finally(()=>{wakeBusy=false});
+  } else if(!want&&wakeLock){const l=wakeLock; wakeLock=null; l.release().catch(()=>{})}
+}
+setInterval(syncWakeLock,1000);
+document.addEventListener("visibilitychange",syncWakeLock);
+document.addEventListener("click",()=>setTimeout(syncWakeLock,0)); // сразу после «Начать» и «Завершить»
+
+/* ==================== ЯРЛЫКИ С ИКОНКИ ==================== */
+function handleShortcut(){
+  let go=null; try{go=new URLSearchParams(location.search).get("go")}catch(e){} if(!go) return;
+  try{history.replaceState(null,"",location.pathname)}catch(e){}
+  if(go==="train"){mode="train"; tab="workout"; render(); return}
+  mode="today"; tab="today"; render();
+  if(go==="weight") sheetWeight();
+  else if(go==="extra") sheetExtra();
+  else if(go==="eat"){ensureToday(); const next=S.slots.find(s=>!S.eaten.done.includes(s.key)&&mealFor(s,todayIdx).items.length);
+    if(!next){sheetExtra(); return}
+    undoable(()=>next.name+" отмечен",()=>{eatKey(next.key); commit()})}
+}
+
 /* ---------- Старт ---------- */
 let themePref=(()=>{try{return localStorage.getItem("ration_theme")||"auto"}catch(e){return "auto"}})();
 function applyTheme(){
@@ -3773,6 +3930,7 @@ document.addEventListener("click",e=>{const b=e.target.closest('[data-act="tips"
 useRoot(loadLocal());
 if(syncCycle()) saveLocal();
 render();
+handleShortcut();
 connect();
 </script>
 
