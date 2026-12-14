@@ -935,10 +935,6 @@ body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-
 #sheetTitle:focus{outline:none}
 .toprow>div:first-child{min-width:0}
 .toprow h1{font-size:min(2rem,38px)}
-.shi,.frow{touch-action:pan-y}
-body.dayv #view{touch-action:pan-y}
-.sheet{overscroll-behavior:contain}
-.sheet .grab,.sheet .shead{touch-action:none}
 /* v10: мастер первого запуска, резервная копия, жесты */
 body.obm .tabs{display:none}
 body.obm #view{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
@@ -958,13 +954,6 @@ body.obm #view{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 .ob-restore #bkMsg{text-align:left}
 .bk-st{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:0.882353rem;color:var(--muted)}
 .bk-st b{color:var(--ink);font-weight:600}
-.sw-clip{overflow:hidden}
-.shi,.frow{position:relative}
-.shi[data-sw="l"]::after,.frow[data-sw="l"]::after,.shi[data-sw="r"]::after{position:absolute;top:0;bottom:0;width:100vw;display:flex;align-items:center;
-  color:#fff;font-size:0.882353rem;font-weight:600;transition:filter .15s}
-.shi[data-sw="l"]::after,.frow[data-sw="l"]::after{content:attr(data-swl);left:100%;padding-left:20px;background:var(--bad);filter:saturate(.55) brightness(1.08)}
-.shi[data-sw="r"]::after{content:attr(data-swr);right:100%;justify-content:flex-end;padding-right:20px;background:var(--ok);filter:saturate(.55) brightness(1.08)}
-.sw-on[data-sw]::after{filter:none}
 </style>
 <style>
 html,body{margin:0}
@@ -1311,7 +1300,7 @@ function render(){
   if(S&&!S.ewDone) migrateEW();
   renderTabs();
   const v=document.getElementById("view"); v.dataset.mode=mode;
-  const ob=!!(S&&S.onboard); document.body.classList.toggle("obm",ob); document.body.classList.toggle("dayv",!ob&&tab==="day");
+  const ob=!!(S&&S.onboard); document.body.classList.toggle("obm",ob);
   const body = ob?viewOnboard():tab==="day"?viewDay():tab==="dishes"?viewDishDB():tab==="cook"?viewCook():tab==="products"?viewProducts():tab==="shop"?viewShop():tab==="stock"?viewStock()
     :tab==="workout"?viewWorkout():tab==="program"?viewProgram():tab==="history"?viewHistory():tab==="today"?viewToday():tab==="calendar"?viewCalendar():tab==="analytics"?viewAnalytics():tab==="photos"?viewPhotos():tab==="weight"?viewWeight():tab==="compare"?viewCompare():viewGoal();
   const seg=ob?"":navSeg(), back=!ob&&tab==="goal"?`<button class="navback" data-act="${gPage?"gback":"back"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${gPage?"Профиль":"Назад"}</button>`:"";
@@ -1875,8 +1864,8 @@ function openSheet(title,body){
   clearTimeout(closeSheet.t); w.classList.remove("closing"); w.hidden=false; document.body.style.overflow="hidden";
   try{document.getElementById("sheetTitle").focus({preventScroll:true})}catch(e){}
 }
-function closeSheet(instant){stopScan(); const w=document.getElementById("sheet"); document.body.style.overflow=""; ctx={};
-  if(w.hidden) return; const ret=openSheet.ret; openSheet.ret=null; if(ret&&ret.isConnected) try{ret.focus({preventScroll:true})}catch(e){} if(instant===true||matchMedia("(prefers-reduced-motion: reduce)").matches){clearTimeout(closeSheet.t); w.classList.remove("closing"); w.hidden=true; return}
+function closeSheet(){stopScan(); const w=document.getElementById("sheet"); document.body.style.overflow=""; ctx={};
+  if(w.hidden) return; const ret=openSheet.ret; openSheet.ret=null; if(ret&&ret.isConnected) try{ret.focus({preventScroll:true})}catch(e){} if(matchMedia("(prefers-reduced-motion: reduce)").matches){clearTimeout(closeSheet.t); w.classList.remove("closing"); w.hidden=true; return}
   w.classList.add("closing"); clearTimeout(closeSheet.t); closeSheet.t=setTimeout(()=>{w.hidden=true; w.classList.remove("closing")},200)}
 
 function curVariant(){const s=S.slots[ctx.s]; return s.variants[vIdx(s,selDay)]}
@@ -4422,59 +4411,6 @@ document.addEventListener("click",e=>{
   if(a==="tpl_no"){document.getElementById("tplBox").innerHTML=""; return}
   if(a==="tpl_ok"){applyTemplate(b.dataset.v); commit(); const box=document.getElementById("tplBox"); if(box) box.innerHTML=`<div class="hint">Готово. ${b.dataset.v==="food"?"Рацион — в разделе «Питание».":"Программа — в разделе «Тренировки»."}</div>`; return}
 });
-
-/* ==================== ЖЕСТЫ ==================== */
-/* Строка влево — удалить (вес, «вне плана», отметка «Съел»), вправо — «Куплено» в покупках.
-   В «Рационе» свайп по экрану листает дни. Шторку можно стянуть вниз. */
-(()=>{
-  const RM=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const hScroll=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+2){const ox=getComputedStyle(n).overflowX; if(ox==="auto"||ox==="scroll") return true}} return false};
-  let G=null;
-  const reset=()=>{if(G&&G.row){G.row.style.transition=""; G.row.style.transform=""; delete G.row.dataset.sw; if(G.clip) G.clip.classList.remove("sw-clip")} };
-  document.addEventListener("touchstart",e=>{
-    G=null; if(e.touches.length!==1||!S||S.onboard) return; const t=e.touches[0], el=e.target;
-    if(el.closest("input,textarea,select,[contenteditable],.wchart svg")) return;
-    const sheet=el.closest(".sheet"), g={x:t.clientX,y:t.clientY,t0:Date.now(),dir:null,dx:0,dy:0,sheet:null,row:null,day:false};
-    if(sheet){if(sheet.scrollTop<=0||el.closest(".grab,.shead")) g.sheet=sheet}
-    else {const row=el.closest(".shi,.frow");
-      if(row){g.L=row.querySelector(":scope > .x"); g.R=row.querySelector(":scope > .chkc"); if(g.L||g.R) g.row=row}
-      if(!g.row&&tab==="day"&&el.closest("#view")&&!el.closest(".week")&&!hScroll(el)) g.day=true}
-    if(g.sheet||g.row||g.day) G=g},{passive:true});
-  document.addEventListener("touchmove",e=>{
-    if(!G) return; const t=e.touches[0]; G.dx=t.clientX-G.x; G.dy=t.clientY-G.y;
-    // iPhone решает «прокрутка или нет» по первому движению: жест надо забрать сразу, иначе Safari его не отдаст
-    if(!G.dir){if(Math.abs(G.dx)<3&&Math.abs(G.dy)<3) return; G.dir=Math.abs(G.dx)>Math.abs(G.dy)?"h":"v";
-      if(G.dir==="h"&&!G.row&&!G.day){G=null; return}
-      if(G.dir==="v"&&!(G.sheet&&G.dy>0&&G.sheet.scrollTop<=0)){G=null; return}
-      if(G.dir==="h"&&G.row){G.clip=G.row.closest(".card,.list"); if(G.clip) G.clip.classList.add("sw-clip"); G.row.style.transition="none"; G.w=G.row.offsetWidth}
-      if(G.dir==="v"&&G.sheet&&G.dy>0){G.sheet.style.transition="none"; G.sheet.style.animation="none"}}
-    if(G.dir==="h"&&G.row){let dx=G.dx; if(dx<0&&!G.L) dx=0; if(dx>0&&!G.R) dx=0; if(Math.abs(dx)>G.w*0.6) dx=Math.sign(dx)*(G.w*0.6+(Math.abs(dx)-G.w*0.6)*0.25);
-      e.preventDefault(); G.row.style.transform=dx?`translateX(${dx}px)`:""; G.row.dataset.sw=dx<0?"l":dx>0?"r":"";
-      const on=Math.abs(dx)>Math.min(110,G.w*0.33); G.row.classList.toggle("sw-on",on);
-      if(dx<0) G.row.dataset.swl=G.L.textContent.trim()==="↺"?"Вернуть":"Удалить"; if(dx>0) G.row.dataset.swr=G.R.classList.contains("on")?"Вернуть":"Куплено"; return}
-    if(G.dir==="v"&&G.sheet&&G.dy>0&&G.sheet.scrollTop<=0){e.preventDefault(); G.sheet.style.transform=`translateY(${G.dy}px)`; const sh=G.sheet.parentElement.querySelector(".shade"); if(sh) sh.style.opacity=String(Math.max(0.2,1-G.dy/500)); return}
-    if(G.dir==="h"&&G.day) e.preventDefault()},{passive:false});
-  const end=()=>{
-    if(!G) return; const g=G; G=null; const dt=Math.max(1,Date.now()-g.t0);
-    if(g.row&&g.dir==="h"){const row=g.row, dx=parseFloat((row.style.transform.match(/-?[\d.]+/)||[0])[0])||0, go=Math.abs(dx)>Math.min(110,g.w*0.33)||(Math.abs(dx)>50&&Math.abs(dx)/dt>0.6);
-      row.classList.remove("sw-on");
-      if(go){const btn=dx<0?g.L:g.R; row.style.transition=RM()?"none":"transform .18s var(--ease)"; row.style.transform=`translateX(${dx<0?-g.w:g.w}px)`;
-        setTimeout(()=>{if(g.clip) g.clip.classList.remove("sw-clip"); row.style.transition="none"; row.style.transform=""; delete row.dataset.sw; btn.click()},RM()?0:170)}
-      else {row.style.transition="transform .2s var(--ease)"; row.style.transform=""; setTimeout(()=>{delete row.dataset.sw; row.style.transition=""; if(g.clip) g.clip.classList.remove("sw-clip")},200)}
-      return}
-    if(g.sheet&&g.dir==="v"){const sh=g.sheet, shade=sh.parentElement.querySelector(".shade"), go=g.dy>120||(g.dy>40&&g.dy/dt>0.5);
-      const clean=()=>{sh.style.transition=""; sh.style.transform=""; sh.style.animation=""; if(shade){shade.style.transition=""; shade.style.opacity=""}};
-      if(go){sh.style.transition=RM()?"none":"transform .2s var(--ease)"; sh.style.transform="translateY(110%)"; if(shade){shade.style.transition="opacity .2s"; shade.style.opacity="0"}
-        setTimeout(()=>{closeSheet(true); clean()},RM()?0:190)}
-      else if(g.dy>0){sh.style.transition="transform .22s var(--ease)"; sh.style.transform=""; if(shade){shade.style.transition="opacity .2s"; shade.style.opacity=""} setTimeout(clean,230)}
-      return}
-    if(g.day&&g.dir==="h"&&Math.abs(g.dx)>70&&Math.abs(g.dy)<60){const nd=selDay+(g.dx<0?1:-1); if(nd<0||nd>6) return;
-      selDay=nd; editDay=null; render(); const v=document.getElementById("view");
-      if(!RM()&&v.animate) v.animate([{transform:`translateX(${g.dx<0?36:-36}px)`,opacity:.35},{transform:"none",opacity:1}],{duration:220,easing:"cubic-bezier(.2,.8,.2,1)"})}
-  };
-  document.addEventListener("touchend",end,{passive:true});
-  document.addEventListener("touchcancel",()=>{reset(); G=null},{passive:true});
-})();
 
 /* ==================== КРУПНЫЙ ТЕКСТ (Dynamic Type) ==================== */
 /* На iPhone размер текста берётся из Настройки → Экран и яркость → Размер текста. Базовый 17 px = 1rem. */
