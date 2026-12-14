@@ -893,16 +893,16 @@ body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-
 .rmd .x{flex:none}
 .rep-l{align-self:center}
 /* Переключатель и время в настройках напоминаний */
-.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:99px;background:var(--raise);position:relative;cursor:pointer;margin:0;transition:background-color 180ms var(--ease)}
-.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform 180ms var(--ease)}
-.sw:checked{background:var(--accent)}
-.sw:checked::after{transform:translateX(20px)}
-.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:99px;background:var(--raise);position:relative;cursor:pointer;margin:0;transition:background-color 180ms var(--ease)}
+input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform 180ms var(--ease)}
+input.sw:checked{background:var(--accent)}
+input.sw:checked::after{transform:translateX(20px)}
+input.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rmrow{padding-right:0}
 .rm-l{display:flex;align-items:center;gap:12px;cursor:pointer;min-width:0}
 .rm-t{appearance:none;-webkit-appearance:none;border:0;background:var(--raise);color:var(--ink);font:inherit;font-size:1rem;font-variant-numeric:tabular-nums;border-radius:var(--r-sm);padding:6px 10px;min-height:36px}
 .rm-t:disabled{opacity:.4}
-@media (prefers-reduced-motion: reduce){.toast.show .in{animation:none}.sw,.sw::after{transition:none}}
+@media (prefers-reduced-motion: reduce){.toast.show .in{animation:none}input.sw,input.sw::after{transition:none}}
 
 @media (prefers-reduced-motion: reduce){
   .sheet,.shade,.sheetwrap.closing .sheet,.sheetwrap.closing .shade,#view.enter>*{animation:none!important}
@@ -935,6 +935,10 @@ body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-
 #sheetTitle:focus{outline:none}
 .toprow>div:first-child{min-width:0}
 .toprow h1{font-size:min(2rem,38px)}
+.savewarn{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:60;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--warn-soft);color:var(--ink);font-size:0.882353rem;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.qk{display:flex;flex-direction:column;gap:8px}
+.qk-r{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+i.sw{width:10px;height:10px;border-radius:3px;flex:none}
 /* v10: мастер первого запуска, резервная копия, жесты */
 body.obm .tabs{display:none}
 body.obm #view{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
@@ -1195,7 +1199,7 @@ function fixRoot(r){
   r.updatedAt=r.updatedAt||0; return r;
 }
 function useRoot(r){ROOT=fixRoot(r); S=ROOT.accounts[ROOT.active].state}
-function saveLocal(){try{localStorage.setItem("ration_v2",JSON.stringify(ROOT))}catch(e){}}
+function saveLocal(){let ok=true; try{localStorage.setItem("ration_v2",JSON.stringify(ROOT))}catch(e){ok=false} if(ok===saveFail){saveFail=!ok; saveWarn()}}
 const PRE_KEY="ration_v2_before_dishdb";
 function preCopy(){try{const x=JSON.parse(localStorage.getItem(PRE_KEY)||"null"); return x&&x.data?x:null}catch(e){return null}}
 function loadLocal(){
@@ -2321,7 +2325,7 @@ function viewWorkout(){
   return h;
 }
 function viewActive(a){
-  const total=a.ex.reduce((x,e)=>x+e.sets.length,0), done=sessSets(a);
+  const recs=exRecords(), total=a.ex.reduce((x,e)=>x+e.sets.length,0), done=sessSets(a);
   const IC_MORE='<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>';
   let h=`<header class="toprow"><div><div class="eyebrow">Идёт тренировка${a.focus?" · "+esc(a.focus):""}</div><h1>${esc(a.name)}</h1></div></header>
   <section class="card tprog"><div class="tp-top"><span class="num tp-clock" id="sessClock">${fmtDur(Date.now()-a.start)}</span><span class="tp-sets num">${done} из ${total} подходов</span></div>
@@ -2331,6 +2335,7 @@ function viewActive(a){
     const allDone=e.sets.length&&e.sets.every(x=>x.done);
     h+=`<article class="meal ex${allDone?" eaten":""}"><div class="mhead"><div class="t"><div class="mname">${allDone?'<span class="exok" aria-label="Выполнено">✓</span> ':""}${esc(e.name)}</div><div class="sub">${esc(e.target||"")}${e.target?" · ":""}отдых ${fmtDur((e.rest||90)*1000)}</div></div><button class="hbtn ghost" data-act="t_exmenu" data-e="${ei}" aria-label="Действия: ${esc(e.name)}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC_MORE}</svg></button></div>
       ${e.last||e.sug?`<div class="exhint">${e.last?`<span class="last">${esc(e.last)}</span>`:""}${e.sug?`<span class="sug${e.up?" up":""}">${e.up?"↑ ":""}${esc(e.sug)}</span>`:""}</div>`:""}
+      ${(()=>{const R=recs[exKey(e.name)], mx=Math.max(0,...e.sets.filter(x=>x.done).map(x=>num(x.w))); return R&&mx>R.w?`<div class="exhint"><span class="pill ok">Новый рекорд: ${fmtW(mx)} кг, было ${fmtW(R.w)}</span></div>`:""})()}
       <div class="sethead"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span></span></div>
       ${e.sets.map((st,si)=>`<div class="setrow${st.done?" done":""}"><span class="no">${si+1}</span><input data-tw="w" data-e="${ei}" data-s="${si}" type="number" inputmode="decimal" step="0.5" value="${esc(st.w)}" placeholder="${esc(st.pw||"кг")}" aria-label="Вес, подход ${si+1}"><input data-tw="reps" data-e="${ei}" data-s="${si}" type="number" inputmode="numeric" value="${esc(st.reps)}" placeholder="${esc(st.pr||"")}" aria-label="Повторы, подход ${si+1}"><button class="chk" data-act="t_done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Подход ${si+1} выполнен">✓</button></div>`).join("")}
       <div class="exfoot"><button class="item add" data-act="t_addset" data-e="${ei}">Добавить подход</button></div>
@@ -2419,6 +2424,7 @@ function viewHistory(){
     ${pts.length>1?`<div class="note">С ${new Date(first.t).toLocaleDateString("ru-RU",{day:"numeric",month:"short"})}. Лучший подход: ${fmtW(bestE.best.w)} кг × ${bestE.best.reps}.</div>`:""}
     <div class="list">${pts.slice(-5).reverse().map(p=>`<div class="row" style="cursor:default;padding:8px 0"><span class="w"><span class="n" style="font-weight:600">${new Date(p.t).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"short"})}</span></span><span class="r num">${fmtW(p.best.w)}×${p.best.reps} · объём ${Math.round(p.vol)}</span></div>`).join("")}</div>
   </section>`;
+  h+=recordsHtml();
   h+=`<div class="grp">Все тренировки</div><section class="card cells"><div class="list">${ss.slice().reverse().map(s=>`<button class="row" data-act="t_sess" data-id="${s.id}"><span class="w"><span class="n">${esc(s.name)} <span class="h" style="display:inline">${esc(s.focus||"")}</span></span><span class="h">${new Date(s.start).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"})} · ${fmtDur((s.end||s.start)-s.start)}</span></span><span class="r num">${sessSets(s)} подх.<br>${Math.round(sessVolume(s))} кг</span></button>`).join("")}</div></section>
   <p class="note tip">Расчётный максимум считается по формуле Эпли: вес × (1 + повторы / 30). Он позволяет сравнивать подходы с разным числом повторов.</p>`;
   return h;
@@ -2715,7 +2721,7 @@ function viewShop(){
     const row=([id,g])=>{const p=P(id), x=st[id], nm=p.name;
       const sub="на неделю "+amtTxt(p,g,true)+(stHas(id)?" · дома "+(stG(id)>0?amtTxt(p,stG(id)):"нет"):"");
       return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"sh_buy",`data-id="${esc(id)}"`,nm)}<button class="shi-m" data-act="sh_open" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h">${sub}</span></span><span class="shi-r num${x.left>0?"":" mut"}">${x.left>0?buyHtml(x.bp):x.bought?"куплено":"есть"}</span></button></div>`};
-    h+=list.length?`<section class="card cells">${list.map(row).join("")}</section>`:`<section class="card empty-st"><div class="nm-t">${view==="buy"?"Всё есть":"Рацион пуст"}</div><div class="note">${view==="buy"?"На ближайшие 7 дней докупать ничего не нужно.":"Добавьте продукты в рацион."}</div></section>`;
+    h+=list.length?`<section class="card cells">${list.map(row).join("")}</section>`:(planEmpty()?`<section class="card empty-st"><div class="nm-t">Рацион пока пустой</div><div class="note">Список покупок соберётся сам из рациона на неделю. А что-то своё можно добавить кнопкой «+» вверху.</div><button class="btn block" data-act="td_go" data-m="food" data-t="day">Открыть рацион</button></section>`:`<section class="card empty-st"><div class="nm-t">${view==="buy"?"Всё есть":"Рацион пуст"}</div><div class="note">${view==="buy"?"На ближайшие 7 дней докупать ничего не нужно.":"Добавьте продукты в рацион."}</div></section>`);
     h+=`<p class="note tip">Нужно на ближайшие 7 дней минус то, что дома, округлено до целых упаковок. Галочка «куплено» кладёт в «Дома» всю упаковку: остаток пойдёт в следующие блюда.</p>`;
   } else {
     const groups={}; ex.forEach(x=>{(groups[x.src||""]=groups[x.src||""]||[]).push(x)});
@@ -3081,7 +3087,7 @@ function weeklyRate(ser){
 }
 function weightAdvice(R,cur){
   const g=S.profile.goal, w=cur||num(S.profile.weight);
-  if(!R) return {cls:"neutral",txt:"Для оценки темпа нужно 3+ взвешивания за 10+ дней. Взвешивайтесь в зале в одно время, до тренировки.",adj:0};
+  if(!R) return {cls:"neutral",txt:"Для оценки темпа нужно 3+ взвешивания за 10+ дней. Взвешивайтесь в одно время, лучше утром до еды.",adj:0};
   const r=R.rate, pct=r/w*100;
   if(g==="cut"){
     if(r>-0.15) return {cls:"warn",txt:`Вес почти стоит (${signed(r,"кг/нед",2)}). Уберите ~150 ккал в день или добавьте 2-3 тыс. шагов.`,adj:-150};
@@ -3163,7 +3169,10 @@ function addExtra(x){ ensureToday(); x=stockForExtra(x); (S.extras[dateKey]=S.ex
 
 function sheetExtra(){
   ctx={mode:"extra"}; const rec=recentExtras();
-  openSheet("Съел вне плана",`
+  openSheet("Съел вне плана",`<div class="qk"><span class="flabel">Быстро, без поиска</span>
+    <div class="qk-r"><div class="field"><label for="qK">Ккал</label><input id="qK" type="number" inputmode="decimal" placeholder="ккал"></div><div class="field"><label for="qP">Белок, г</label><input id="qP" type="number" inputmode="decimal" placeholder="не обяз."></div></div>
+    <div class="field"><label for="qN">Что это</label><input id="qN" placeholder="не обязательно, например шаурма"></div><div id="qMsg" class="note" style="color:var(--bad)"></div>
+    <button class="btn primary block" data-act="x_quick">Добавить</button></div><div class="grp">Или точно, из продуктов</div>
     ${rec.length?`<span class="flabel">Недавнее</span><div class="vchips" style="padding:0">${rec.map((x,i)=>`<button class="vchip" data-act="x_recent" data-i="${i}">${esc(x.name)}${x.g?" "+r(x.g)+" г":""} · ${r(x.kcal)}</button>`).join("")}</div>`:""}
     <div class="seg"><button data-act="x_tab" data-v="prod" aria-pressed="true">Из продуктов</button><button data-act="x_tab" data-v="man" aria-pressed="false">Вручную</button></div>
     <div id="xBody"><div class="field"><input id="pSearch" type="search" placeholder="Поиск продукта" aria-label="Поиск продукта"></div><div class="list" id="pList">${pickRows("",null)}</div>
@@ -3253,7 +3262,7 @@ function menuSheet(title,items){
 const IC_REPEAT='<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/>';
 const IC_PLUS='<path d="M12 5v14M5 12h14"/>',IC_SCAN='<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"/>';
 function sheetAdd(){
-  menuSheet("Добавить",[["x_open",IC_PLUS,"Съел вне плана","Продукт из списка или вручную"],
+  menuSheet("Добавить",[["gs_open",IC_SEARCH,"Найти","Продукт или блюдо: свои, справочник, база"],["x_open",IC_PLUS,"Съел вне плана","Продукт из списка или вручную"],
     yesterday().has?["rep_open",IC_REPEAT,"Как вчера","Меню и съеденное за вчера"]:null,["newprod",IC_SCAN,"Новый продукт","По штрихкоду или с упаковки"],
     ["td_wsheet",ICON.weight,"Вес","Записать взвешивание"],["td_go",ICON.photos,"Фотоотчёт","Фото, вес и талия",'data-m="body" data-t="photos"']]);
 }
@@ -3261,6 +3270,7 @@ function sheetDayMenu(){
   const isToday=selDay===todayIdx;
   menuSheet("Добавить в "+["понедельник","вторник","среду","четверг","пятницу","субботу","воскресенье"][selDay],[
     ["dayadd",ICON.products,"Продукт","Граммы подберутся под цель дня"],
+    ["gs_open",IC_SEARCH,"Найти блюдо или продукт","Свои, справочник и база блюд"],
     S.dishes.length?["mydish",ICON.dishes,"Моё блюдо","Из сохранённых рецептов"]:null,
     isToday?["x_open",IC_PLUS,"Съел вне плана","То, чего не было в плане"]:null]);
 }
@@ -3294,8 +3304,8 @@ document.addEventListener("click",e=>{
   if(a==="x_addp"){const p=P(ctx.pid), g=num(document.getElementById("xG").value); if(!p||!(g>0)) return; const m=[p.kcal,p.p,p.f,p.c].map(v=>Math.round(v*g/100*10)/10);
     addExtra({name:p.name.split(" (")[0],pid:p.id,g,kcal:m[0],p:m[1],f:m[2],c:m[3]}); closeSheet(); commit(); return}
   if(a==="x_addm"){const n=(document.getElementById("xName").value||"").trim(), k=num(document.getElementById("xK").value);
-    if(!n||!(k>0)){document.getElementById("xMsg").textContent="Нужно название и калории."; return}
-    addExtra({name:n,g:0,kcal:k,p:num(document.getElementById("xP").value),f:num(document.getElementById("xF").value),c:num(document.getElementById("xC").value)}); closeSheet(); commit(); return}
+    if(!(k>0)){document.getElementById("xMsg").textContent="Впишите калории."; return}
+    addExtra({name:n||"Без названия",g:0,kcal:k,p:num(document.getElementById("xP").value),f:num(document.getElementById("xF").value),c:num(document.getElementById("xC").value)}); closeSheet(); commit(); return}
   if(a==="x_del"){ensureToday(); stockUndoExtra((S.extras[dateKey]||[]).find(x=>x.id===b.dataset.id)); S.extras[dateKey]=(S.extras[dateKey]||[]).filter(x=>x.id!==b.dataset.id); commit(); return}
   if(a==="td_go"){closeSheet(); mode=b.dataset.m; tab=b.dataset.t; if(b.dataset.sv) stView=b.dataset.sv; editDay=null; render(); window.scrollTo(0,0); return}
   if(a==="td_w"){const w=num(document.getElementById("tdW").value); if(addWeight(isoToday(),w)){closeSheet(); commit()} else document.getElementById("tdWMsg").innerHTML=`<div class="hint warn">Впишите вес, например 89,4.</div>`; return}
@@ -3538,7 +3548,7 @@ function viewStock(){
   if(stView==="plan") return h+viewPlan();
   if(stView==="log") return h+viewStockLog();
   if(!ids.length) return h+`<section class="card empty-st"><div class="nm-t">Что есть дома?</div><div class="note">Внесите продукты, которые у вас есть. Когда отмечаете «Съел», они спишутся сами, а в «Готовить» появятся блюда из того, что есть.</div>
-    <button class="btn primary block" data-act="st_fill">Внести продукты рациона</button><button class="btn block" data-act="st_add">Другой продукт</button></section>`;
+    ${planEmpty()?`<button class="btn primary block" data-act="st_add">Внести продукт</button>`:`<button class="btn primary block" data-act="st_fill">Внести продукты рациона</button><button class="btn block" data-act="st_add">Другой продукт</button>`}</section>`;
   const exp=have.filter(id=>{const d=daysLeft(s.items[id].exp); return d!=null&&d<=2}).sort((a,b)=>(s.items[a].exp<s.items[b].exp?-1:1));
   const low=Object.keys(weekNeed).filter(id=>stHas(id)&&weekNeed[id]>0).map(id=>[id,stG(id)/(weekNeed[id]/7)]).filter(([,d])=>d<2).sort((a,b)=>a[1]-b[1]);
   if(exp.length||low.length) h+=`<div class="grp">Внимание</div><section class="card cells">${exp.map(id=>{const d=daysLeft(s.items[id].exp); return `<button class="prow" data-act="st_edit" data-id="${esc(id)}"><span class="w"><span class="n">${esc(P(id).name.split(" (")[0])}</span></span><span class="shi-r ${d<0?"t-bad":"t-warn"}">${expTxt(s.items[id].exp)}</span></button>`}).join("")}
@@ -3613,7 +3623,7 @@ function genK(c,tg,subs){const m0=genEval(c,1,subs).m[0]||1; return Math.min(1.6
 function genScore(ev,tg){const t=tg.t; return ev.avail*100-Math.abs(ev.m[0]-t[0])/Math.max(t[0],1)*25-Math.max(0,t[1]-ev.m[1])/Math.max(t[1],1)*25-(t[2]>0?Math.max(0,ev.m[2]-t[2]*1.3)/t[2]*10:0)+(ev.exp?15:0)+(ev.miss.length?0:20)}
 function devTxt(v,t,u){const d=Math.round(v-t); if(Math.abs(d)<=Math.max(t*0.07,u==="ккал"?40:4)) return `<span class="t-ok">≈ цель</span>`; return `<span class="${d>0?"t-warn":""}">${d>0?"+":"−"}${Math.abs(d)} ${u}</span>`}
 function viewGen(){
-  const s=ST(); if(!Object.keys(s.items).some(id=>stG(id)>0)) return `<section class="card empty-st"><div class="nm-t">Сначала внесите запасы</div><div class="note">Генератор подбирает блюда только из того, что реально есть дома, и подгоняет порцию под ваш остаток КБЖУ.</div><button class="btn primary block" data-act="st_fill">Внести продукты рациона</button></section>`;
+  const s=ST(); if(!Object.keys(s.items).some(id=>stG(id)>0)) return `<section class="card empty-st"><div class="nm-t">Сначала внесите запасы</div><div class="note">Генератор подбирает блюда только из того, что реально есть дома, и подгоняет порцию под ваш остаток КБЖУ.</div>${planEmpty()?`<button class="btn primary block" data-act="td_go" data-m="food" data-t="stock">Внести запасы</button>`:`<button class="btn primary block" data-act="st_fill">Внести продукты рациона</button>`}</section>`;
   const tg=genTarget(), t=tg.t;
   const list=genCands().map(c=>{const k=genK(c,tg); const ev=genEval(c,k); return {c,k,ev,sc:genScore(ev,tg)}}).filter(x=>x.ev.inStock>0).sort((a,b)=>b.sc-a.sc);
   const full=list.filter(x=>!x.ev.miss.length), part=list.filter(x=>x.ev.miss.length);
@@ -4086,7 +4096,9 @@ const UNDO_ACTS={
   eat:b=>{const k=b.dataset.k, s=S.slots.find(x=>x.key===k); return S.eaten.done.includes(k)?`${s?s.name:"Приём"} отмечен`:"Отметка снята"},
   x_recent:"Добавлено в съеденное", x_addp:"Добавлено в съеденное", x_addm:"Добавлено в съеденное", x_del:"Удалено из съеденного",
   td_w:"Вес записан", w_add:"Вес записан", w_quick:"Вес записан",
-  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:"Блюдо заменено", rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное"
+  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:"Блюдо заменено", rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное",
+  w_del:"Запись веса удалена", remove:"Продукт убран из приёма", shx_del:"Удалено из списка покупок", shx_sdel:"Набор удалён", st_del:"Убрано из «Дома»",
+  t_exdel:"Упражнение удалено", t_delset:"Подход убран", x_quick:"Добавлено в съеденное"
 };
 let undoSnap=null, undoTimer=null;
 function snapState(){return {acc:ROOT.active, json:JSON.stringify(S)}}
@@ -4280,6 +4292,63 @@ document.addEventListener("click",e=>{const b=e.target.closest('[data-act="theme
 let tipsOn=(()=>{try{return localStorage.getItem("ration_tips")==="1"}catch(e){return false}})();
 document.body.classList.toggle("tips",tipsOn);
 document.addEventListener("click",e=>{const b=e.target.closest('[data-act="tips"]'); if(!b) return; tipsOn=b.dataset.v==="1"; try{localStorage.setItem("ration_tips",tipsOn?"1":"0")}catch(x){} document.body.classList.toggle("tips",tipsOn); render()});
+/* ==================== ПОИСК ПО ВСЕМУ ПРИЛОЖЕНИЮ ==================== */
+var IC_SEARCH='<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>';
+const gsNorm=s=>String(s||"").toLowerCase().replace(/ё/g,"е");
+function sheetSearch(){
+  openSheet("Поиск",`<div class="field search"><input id="gsQ" type="search" placeholder="Продукт или блюдо" aria-label="Что найти" autocomplete="off"></div><div id="gsRes" aria-live="polite"><div class="note">Ищет сразу везде: ваши продукты и блюда, справочник продуктов и базу блюд.</div></div>`);
+  setTimeout(()=>{const q=document.getElementById("gsQ"); if(q) q.focus()},50);
+}
+function gsRun(){
+  const el=document.getElementById("gsRes"), inp=document.getElementById("gsQ"); if(!el||!inp) return;
+  const q=gsNorm(inp.value.trim()); if(q.length<2){el.innerHTML=`<div class="note">Введите хотя бы 2 буквы.</div>`; return}
+  const words=q.split(/\s+/), hit=t=>{t=gsNorm(t); return words.every(w=>t.includes(w))}, LIM=8;
+  const mine=S.products.filter(p=>hit(p.name+" "+deOf(p)));
+  const cat=CATALOG.filter(c=>!haveCat(c)&&hit(c.name+" "+(c.de||"")));
+  const myd=S.dishes.filter(ds=>hit(dbSig(ds.name,ds.items.map(it=>[it.pid,it.g]))));
+  const db=DISHDB.filter(dishOk).filter(d=>hit(dbSig(d.name,d.items)));
+  const grp=(t,arr,fn)=>arr.length?`<div class="grp">${t} · ${arr.length}</div><section class="card cells">${arr.slice(0,LIM).map(fn).join("")}</section>${arr.length>LIM?`<div class="note">И ещё ${arr.length-LIM}. Уточните запрос.</div>`:""}`:"";
+  const mac=x=>`${r(x.kcal)} ккал · <b>Б ${x.p}</b> · Ж ${x.f} · У ${x.c}`;
+  const html=grp("Мои продукты",mine,p=>`<button class="prow" data-act="editprod" data-id="${esc(p.id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h num">${mac(p)}</span></span><span class="chev" aria-hidden="true"></span></button>`)
+    +grp("Мои блюда",myd,ds=>{const m=sumItems(ds.items); return `<button class="prow" data-act="gs_dish" data-id="${esc(ds.id)}"><span class="w"><span class="n">${esc(ds.name)}</span><span class="h num">${r(m[0])} ккал · Б ${r(m[1])}</span></span><span class="chev" aria-hidden="true"></span></button>`})
+    +grp("База блюд",db,d=>{const m=recMac(d); return `<button class="prow" data-act="db_open" data-id="${esc(d.id)}"><span class="w"><span class="n">${esc(d.name)}</span><span class="h num">${r(m[0])} ккал · Б ${r(m[1])} · ${d.t} мин</span></span><span class="chev" aria-hidden="true"></span></button>`})
+    +grp("Справочник продуктов",cat,c=>`<div class="prow"><span class="w"><span class="n">${nameHtml(c)}</span><span class="h num">${mac(c)}</span></span><button class="cell-a" data-act="addcat" data-id="${esc(c.id)}" aria-label="Добавить в мои продукты: ${esc(c.name)}">Добавить</button></div>`);
+  el.innerHTML=html||`<div class="empty">Ничего не нашлось</div>`;
+}
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="gsQ") gsRun()});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="gs_open"){sheetSearch(); return}
+  if(a==="gs_dish"){const ds=S.dishes.find(x=>x.id===b.dataset.id); if(!ds) return; closeSheet(); mode="food"; tab="dishes"; editDish=clone(ds); dfit={si:slotGuess(),mode:"side",d:null}; render(); window.scrollTo(0,0); return}
+  if(a==="addcat"&&document.getElementById("gsQ")) setTimeout(gsRun,0);
+  if(a==="x_quick"){const k=num(document.getElementById("qK").value), p=num(document.getElementById("qP").value), n=(document.getElementById("qN").value||"").trim();
+    if(!(k>0)){const m=document.getElementById("qMsg"); if(m) m.textContent="Впишите калории."; return}
+    addExtra({name:n||"Быстрая запись",g:0,kcal:k,p,f:0,c:0}); closeSheet(); commit(); return}
+});
+
+/* ==================== РЕКОРДЫ ==================== */
+// Лучший вес по упражнению за всю историю (без текущей тренировки) и сам подход
+function exRecords(){
+  const map={};
+  TR().sessions.forEach(s=>s.ex.forEach(e=>e.sets.forEach(x=>{if(!x.done||!(num(x.w)>0)) return; const k=exKey(e.name), cur=map[k];
+    if(!cur||num(x.w)>cur.w||(num(x.w)===cur.w&&num(x.reps)>cur.reps)) map[k]={name:e.name,w:num(x.w),reps:num(x.reps),t:s.start}})));
+  return map;
+}
+function recordsHtml(){
+  const rec=Object.values(exRecords()).sort((a,b)=>b.t-a.t); if(!rec.length) return "";
+  const wk=Date.now()-7*864e5;
+  return `<div class="grp">Рекорды</div><section class="card cells">${rec.map(x=>`<div class="row" style="cursor:default"><span class="w"><span class="n">${esc(x.name)}</span><span class="h">${new Date(x.t).toLocaleDateString("ru-RU",{day:"numeric",month:"short",year:new Date(x.t).getFullYear()===now.getFullYear()?undefined:"numeric"})}</span></span>${x.t>=wk?`<span class="pill ok">новый</span>`:""}<span class="r num">${fmtW(x.w)} кг × ${x.reps}</span></div>`).join("")}</section>`;
+}
+
+/* ==================== ДАННЫЕ НЕ СОХРАНЯЮТСЯ ==================== */
+var saveFail=false;
+function saveWarn(){
+  let el=document.getElementById("saveWarn");
+  if(!saveFail){if(el) el.remove(); return}
+  if(!el){el=document.createElement("div"); el.id="saveWarn"; el.className="savewarn"; el.setAttribute("role","alert"); document.body.appendChild(el)}
+  el.innerHTML=`<span>Данные не сохраняются на телефоне: нет места или включён частный доступ в Safari. Сделайте резервную копию, чтобы ничего не потерять.</span>${STANDALONE?`<button class="cell-a" data-act="bk_go">Копия</button>`:""}`;
+}
+
 /* ==================== ПЕРВЫЙ ЗАПУСК И НОВЫЙ АККАУНТ ==================== */
 /* Новый аккаунт начинается с нуля: пустой рацион, без тренировок, профиль заполняется в коротком мастере.
    Шаблон автора (DEFAULT + defaultTrain) можно взять в конце мастера или позже: Профиль → Питание. */
