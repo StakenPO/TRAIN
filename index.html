@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <script>window.__STANDALONE__=true;</script>
-<title>Мой рацион</title>
-<meta name="apple-mobile-web-app-title" content="Рацион">
+<title>RATIO</title>
+<meta name="apple-mobile-web-app-title" content="RATIO">
 <style>
 /* Layout: phone app. One column, sticky-free; tab bar fixed at the bottom; editing happens in bottom sheets. */
 
@@ -694,6 +694,8 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .dayb{border-radius:12px;padding:8px 0;gap:2px;transition:background-color 150ms var(--ease)}
 .dayb .wd{font-size:0.764706rem;font-weight:500;color:var(--muted)}
 .dayb .k{font-size:0.705882rem;color:var(--muted)}
+.dayb{position:relative}
+.dayb.off::before{content:"";position:absolute;top:5px;right:calc(50% - 14px);width:5px;height:5px;border-radius:50%;background:var(--warn)}
 .dayb.today:not([aria-pressed="true"]) .wd{color:var(--accent);font-weight:650}
 .dayb[aria-pressed="true"]{background:var(--surface)}
 .dayb[aria-pressed="true"] .wd{color:var(--ink);font-weight:650}
@@ -718,6 +720,26 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .dish{appearance:none;background:none;border:0;padding:2px 0;margin-top:2px;color:var(--accent);font:inherit;font-size:0.882353rem;font-weight:500;display:inline-flex;align-items:center;gap:6px;border-radius:0}
 .dchev{width:6px;height:6px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:rotate(45deg) translateY(-2px)}
 .item.add{color:var(--accent);font-weight:500}
+.adds{display:flex}
+.ob-brand{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
+.ob-brand img{border-radius:17px;box-shadow:0 6px 24px rgba(31,224,198,.25)}
+.ob-brand b{display:block;font-size:1.411765rem;letter-spacing:.12em}
+.ob-brand span{font-size:0.823529rem;color:var(--muted)}
+.wks-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.wks-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:4px 0 2px}
+.wks-g>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wks-g b{font-size:1.176471rem;font-weight:700}
+.wks-g span{font-size:0.764706rem;color:var(--muted)}
+.part-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex-shrink:0}
+.part-g .btn{display:flex;flex-direction:column;gap:2px;padding:10px 4px}
+.part-g small{font-size:0.705882rem;font-weight:400;opacity:.75}
+.dm-lnk{display:inline-flex;align-items:center;gap:6px;align-self:flex-start}
+.dm-lnk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.adds .item.add{flex:1;min-width:0}
+.adds .item.add+.item.add{justify-content:flex-end;text-align:right}
+.adds{position:relative}
+.adds::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}
+.adds .item::before{display:none}
 .mfoot{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;position:relative}
 .mfoot::before{content:"";position:absolute;left:16px;right:0;top:0;height:1px;background:var(--line)}
 .mmac{font-size:0.882353rem;color:var(--muted)}
@@ -1424,9 +1446,9 @@ function viewDay(){
   h+=dm?`<section class="card dmbar" data-key="dmbar"><div><div class="eyebrow">Меню на ${dateTxt(dIso)}</div><div class="sub num">${dm.cost!=null?"≈ "+dm.cost.toFixed(2)+" € за день · ":""}вместо обычного рациона</div></div>
       <div class="grid2"><button class="btn" data-act="dm_make" data-d="${d}">Пересобрать</button><button class="btn" data-act="dm_reset" data-d="${d}">Обычный рацион</button></div></section>`
     :isToday&&S.slots.every(s=>S.eaten.done.includes(s.key))?""
-    :`<button class="btn block" data-act="dm_make" data-d="${d}" data-key="dmmake">Составить меню на ${dateTxt(dIso)}${isToday&&S.eaten.done.length?" (на оставшиеся приёмы)":""}</button>`;
+    :`<button class="lnk dm-lnk" data-act="dm_make" data-d="${d}" data-key="dmmake">${IC_SPARK}Новое меню на ${isToday?(S.eaten.done.length?"остаток дня":"сегодня"):dateTxt(dIso)}</button>`;
   if(S.mplan) h+=`<button class="lnk" data-act="td_go" data-m="food" data-t="stock" data-sv="plan">План из запасов${S.mplan.accepted?" · принят":""}: открыть</button>`;
-  h+=`<nav class="week" aria-label="Дни недели">${WD.map((w,i)=>`<button class="dayb${i===todayIdx?" today":""}${isStd(i)?"":" mod"}" data-act="day" data-d="${i}" aria-pressed="${i===d}" aria-label="${WDF[i]}${isStd(i)?"":", изменён"}"><span class="wd">${w}</span><span class="k num">${r(dayTotal(i)[0])}</span></button>`).join("")}</nav>`;
+  h+=`<nav class="week" aria-label="Дни недели">${[0,1,2,3,4,5,6].map(k=>(todayIdx+k)%7).map(i=>{const off=Math.abs(dayTotal(i)[0]-dayTarget(i).kcal)>150&&dayTotal(i)[0]>0; return `<button class="dayb${i===todayIdx?" today":""}${isStd(i)?"":" mod"}${off?" off":""}" data-act="day" data-d="${i}" aria-pressed="${i===d}" aria-label="${WDF[i]}, ${pDate(isoOfDay(i)).getDate()}${isStd(i)?"":", изменён"}${off?", план мимо нормы":""}"><span class="wd">${WD[i]}</span><span class="k num">${pDate(isoOfDay(i)).getDate()}</span></button>`}).join("")}</nav>`;
   /* Сегодня: сколько уже съедено из нормы; светлая подложка в полоске — сколько будет по плану к вечеру.
      Другие дни: только план. */
   const fact=isToday?factToday():null, shown=fact||tot, pct=(v,t)=>Math.min(100,t>0?v/t*100:0);
@@ -1451,14 +1473,14 @@ function viewDay(){
       ${dmm.left||rec?`<div class="dm-b">${dmm.left?'<span class="pill ok">из остатков</span>':""}${rec?`<span class="pill neutral">${rec.t} мин</span>`:""}${dmm.cost!=null?`<span class="pill neutral">${MENU.PRICE_TAG(dmm.cost)} ${dmm.cost.toFixed(2)} €</span>`:""}</div>`:""}
       <ul class="items">${dmm.items.map(it=>{const p=P(it.pid);return `<li><div class="item"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div></li>`}).join("")}
         <li><button class="item add" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button></li></ul>
-      <div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел":"Съел"}</button>`:""}</div>
+      <div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):""):"Съел"}</button>`:""}</div>
     </article>`; return}
     const vi=vIdx(s,d), v=s.variants[vi], m=sumItems(v.items);
     h+=`<article class="meal${done?" eaten":""}" data-key="meal-${esc(s.key)}">
       <div class="mhead"><div class="t"><div class="mname">${esc(s.name)}</div><button class="dish" data-act="choose" data-s="${si}" aria-label="${v.items.length?`Блюдо: ${esc(v.name)}. Выбрать другое`:"Выбрать блюдо"}">${v.items.length?esc(v.name):"Выбрать блюдо"}<span class="dchev" aria-hidden="true"></span></button></div><div class="mk"><span class="num">${r(m[0])}</span> ккал</div></div>
       <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid);return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></button></li>`}).join("")}
-        <li><button class="item add" data-act="add" data-s="${si}">Добавить продукт</button></li>${v.items.length?`<li><button class="item add" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button></li>`:""}</ul>
-      ${v.items.length?`<div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел":"Съел"}</button>`:""}</div>`:""}
+        <li class="adds"><button class="item add" data-act="add" data-s="${si}">+ Продукт</button>${v.items.length?`<button class="item add" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button>`:""}</li></ul>
+      ${v.items.length?`<div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):""):"Съел"}</button>`:""}</div>`:""}
     </article>`;
   });
   h+=dm?`<p class="note tip">Нажмите на название блюда, чтобы заменить его: граммы всего дня пересчитаются под норму.</p>`
@@ -1466,7 +1488,11 @@ function viewDay(){
   return h;
 }
 /* Строка-подсказка под заголовком раздела */
-const leadHtml=t=>`<p class="lead">${t}</p>`;
+var IC_SPARK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>';
+// Пояснение под заголовком экрана: первую неделю после первого показа, дальше только с включёнными подсказками
+const leadSeen=(()=>{try{return JSON.parse(localStorage.getItem("ration_lead")||"{}")}catch(e){return {}}})();
+const leadHtml=t=>{const k=t.slice(0,40); if(!leadSeen[k]){leadSeen[k]=isoToday(); try{localStorage.setItem("ration_lead",JSON.stringify(leadSeen))}catch(e){}}
+  return tipsOn||daysBetween(leadSeen[k],isoToday())<7?`<p class="lead">${t}</p>`:""};
 let pQ="", dbQ="", dbMeal="all";
 // Фильтр списка по строке поиска: строки с data-q, пустые группы прячутся
 function filterList(root,q,noneId){q=q.trim().toLowerCase(); let n=0;
@@ -1875,7 +1901,7 @@ function exportText(){return JSON.stringify({app:"moy-racion",v:2,exportedAt:new
 function backupCard(){
   return `<section class="card">
     <div class="note">${STANDALONE?"Копия нужна, чтобы данные не пропали при очистке Safari и чтобы перенести их на другой телефон.":"Чтобы перенести всё в версию без Claude: нажмите «Скопировать данные», откройте ту версию, вкладка «Аккаунт», вставьте и нажмите «Загрузить»."}</div>
-    ${STANDALONE?`<div class="bk-st"><span>Последняя копия</span><b>${bkAgo(bkInfo().t)}</b></div>
+    ${STANDALONE?`<div class="bk-st"><span>Последняя копия</span><b>${bkAgo(bkInfo().t)}</b></div>${storeSafe===false?`<div class="note">iPhone может очистить данные приложения, если долго им не пользоваться. Поэтому копия раз в неделю — обязательно.</div>`:storeSafe?`<div class="note">Данные защищены от автоматической очистки, но копия всё равно нужна: на случай смены телефона или удаления приложения.</div>`:""}
     <button class="btn primary block" data-act="bk_save">${bkCanShare()?"Сохранить в «Файлы»":"Скачать файл"}</button>
     <div id="bkSaveMsg" role="status"></div>
     ${bkCanShare()?`<div class="note">Откроется меню «Поделиться»: выберите «Сохранить в Файлы» → iCloud Drive. Так копия переживёт и очистку Safari, и смену телефона.</div>`:""}
@@ -3192,12 +3218,23 @@ document.addEventListener("click",e=>{
 });
 
 /* ==================== ФАКТ: ЧТО СЪЕЛИ НА САМОМ ДЕЛЕ ==================== */
+// Доля съеденного от плана приёма: «половину», «больше». Хранится только на сегодня, вместе с отметками «Съел»
+const partOf=k=>{const p=S.eaten&&S.eaten.part; return p&&num(p[k])>0?num(p[k]):1};
+const PARTS=[[0.5,"½"],[0.75,"¾"],[1,"Как в плане"],[1.25,"+¼"],[1.5,"+½"],[2,"×2"]];
+const partTxt=f=>f===1?"":(PARTS.find(x=>x[0]===f)||[0,"×"+f])[1];
+function sheetPart(k){const sl=S.slots.find(x=>x.key===k); if(!sl) return; const cur=partOf(k), m=sumItems(mealFor(sl,todayIdx).items);
+  openSheet(esc(sl.name)+": сколько съели",`<div class="note">По плану ${r(m[0])} ккал. Отметьте, если съели меньше или больше: итог дня и запасы пересчитаются.</div><div class="part-g">${PARTS.map(([f,l])=>`<button class="btn${f===cur?" primary":""}" data-act="eat_pset" data-k="${esc(k)}" data-f="${f}"><b>${l}</b><small class="num">${r(m[0]*f)} ккал</small></button>`).join("")}</div>`)}
+function setPart(k,f){ensureToday(); const s=ST(), uk=isoToday()+"|"+k; if(s.used[uk]){s.used[uk].forEach(([id,g])=>stPut(id,g,"Правка порции")); delete s.used[uk]}
+  S.eaten.part=S.eaten.part||{}; if(f===1) delete S.eaten.part[k]; else S.eaten.part[k]=f; if(!S.eaten.done.includes(k)) S.eaten.done.push(k); stockEatSlot(k)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="eat_part"){hideUndo(); sheetPart(b.dataset.k); return}
+  if(a==="eat_pset"){setPart(b.dataset.k,+b.dataset.f); closeSheet(); commit(); return}});
 function ensureToday(){ if(!S.eaten||S.eaten.date!==dateKey) S.eaten={date:dateKey,done:[]}; if(!S.extras||typeof S.extras!=="object") S.extras={} }
 function extrasToday(){ ensureToday(); return S.extras[dateKey]||[] }
 const exMac=x=>[num(x.kcal),num(x.p),num(x.f),num(x.c)];
 function factToday(){
   ensureToday();
-  const plan=S.slots.filter(s=>S.eaten.done.includes(s.key)).reduce((a,s)=>add(a,sumItems(mealFor(s,todayIdx).items)),Z());
+  const plan=S.slots.filter(s=>S.eaten.done.includes(s.key)).reduce((a,s)=>add(a,sumItems(mealFor(s,todayIdx).items).map(v=>v*partOf(s.key))),Z());
   return extrasToday().reduce((a,x)=>add(a,exMac(x)),plan);
 }
 function recentExtras(){
@@ -3295,6 +3332,7 @@ function viewToday(){
   if(due) cells+=cell(ICON.photos,`data-act="td_go" data-m="body" data-t="photos"`,lastRep?"Пора сделать фотоотчёт":"Первый фотоотчёт",lastRep?"Прошло "+daysBetween(lastRep.date,isoToday())+" дн. с прошлого":"Точка старта, чтобы видеть изменения","");
   if(Object.keys(ST().items).some(id=>stG(id)>0)) cells+=cell(ICON.stock,`data-act="td_go" data-m="food" data-t="cook"`,"Что приготовить","Из того, что есть дома, под остаток КБЖУ","");
   h+=`<section class="card cells" data-key="tdcells">${cells}</section>`;
+  h+=weekSumHtml();
   return h;
 }
 function menuSheet(title,items){
@@ -3559,7 +3597,7 @@ function expTxt(iso){const d=daysLeft(iso); if(d==null) return ""; return d<0?"�
 function stockEatSlot(key){
   const s=ST(), k=isoToday()+"|"+key, slot=S.slots.find(x=>x.key===key); if(!slot) return; ensureToday();
   if(S.eaten.done.includes(key)){ if(s.used[k]) return; const used=[];
-    mealFor(slot,todayIdx).items.forEach(it=>{const id=ownId(it.pid); const t=stTake(id,num(it.g),"Съел: "+slot.name); if(t>0) used.push([id,t])}); s.used[k]=used;
+    const pf=partOf(key); mealFor(slot,todayIdx).items.forEach(it=>{const id=ownId(it.pid); const t=stTake(id,num(it.g)*pf,"Съел: "+slot.name); if(t>0) used.push([id,t])}); s.used[k]=used;
   } else if(s.used[k]){ s.used[k].forEach(([id,g])=>stPut(id,g,"Отмена: "+slot.name)); delete s.used[k] }
   Object.keys(s.used).forEach(x=>{if(daysBetween(x.split("|")[0],isoToday())>3) delete s.used[x]});
 }
@@ -3948,7 +3986,7 @@ function viewAnalytics(){
       ${prs.length?`<div class="note">Рекорды за период: ${prs.map(x=>`<b>${esc(x.name)}</b> ${fmtW(x.pr.best.w)}×${x.pr.best.reps}`).join(", ")}.</div>`:""}
       <button class="lnk" data-act="td_go" data-m="train" data-t="history">По упражнениям подробно</button></section>`;
   }
-  return h+hW+hN+hT;
+  return h+hW+hN+hT+spendHtml(from);
 }
 document.addEventListener("click",e=>{const b=e.target.closest('[data-act="an_p"]'); if(!b||!S) return; anP=+b.dataset.v; render()});
 
@@ -3965,7 +4003,7 @@ document.addEventListener("click",e=>{
   if(a==="back"){tab=prevTab||MODE_HOME[mode]||"today"; prevTab=null; render(); window.scrollTo(0,0); return}
   if(a==="close"){closeSheet(); return}
   if(a==="day"){selDay=+b.dataset.d; render(); return}
-  if(a==="eat"){const k=b.dataset.k,i=S.eaten.done.indexOf(k); i>=0?S.eaten.done.splice(i,1):S.eaten.done.push(k); stockEatSlot(k); commit(); return}
+  if(a==="eat"){const k=b.dataset.k,i=S.eaten.done.indexOf(k); i>=0?S.eaten.done.splice(i,1):S.eaten.done.push(k); if(i>=0&&S.eaten.part) delete S.eaten.part[k]; stockEatSlot(k); commit(); return}
   if(a==="pickv"){const s=S.slots[+b.dataset.s]; S.schedule[selDay][s.key]=+b.dataset.v; const open=!document.getElementById("sheet").hidden; commit(); if(open){ctx.s=+b.dataset.s; sheetVariants()} return}
   if(a==="item"){ctx={s:+b.dataset.s,i:+b.dataset.i}; sheetItem(); return}
   if(a==="gstep"){const el=gIn; el.value=Math.max(0,num(el.value)+ +b.dataset.d); liveItem(); return}
@@ -4146,10 +4184,10 @@ const UNDO_ACTS={
 };
 let undoSnap=null, undoTimer=null;
 function snapState(){return {acc:ROOT.active, json:JSON.stringify(S)}}
-function offerUndo(before,label){
+function offerUndo(before,label,extra){
   if(!before||before.acc!==ROOT.active||JSON.stringify(S)===before.json) return;
   undoSnap=before; const el=document.getElementById("toast"); if(!el) return;
-  el.innerHTML=`<div class="in"><span class="tt">${esc(label)}</span><button data-act="undo">Отменить</button></div>`;
+  el.innerHTML=`<div class="in"><span class="tt">${esc(label)}</span>${extra||""}<button data-act="undo">Отменить</button></div>`;
   el.hidden=false; el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
   clearTimeout(undoTimer); undoTimer=setTimeout(hideUndo,5000);
 }
@@ -4161,7 +4199,7 @@ document.addEventListener("click",e=>{
   if(a==="bk_preok"){const pc=preCopy(); if(!pc) return; try{useRoot(JSON.parse(pc.data))}catch(err){return} mode="today"; tab="today"; gPage=null; commit(); window.scrollTo(0,0); return}
   if(a==="undo"){const u=undoSnap; hideUndo(); if(u&&u.acc===ROOT.active){const st=fix(JSON.parse(u.json)); ROOT.accounts[ROOT.active].state=st; S=st; closeSheet(); commit()} return}
   const lab=UNDO_ACTS[a]; if(!lab) return;
-  const before=snapState(); setTimeout(()=>offerUndo(before,typeof lab==="function"?lab(b):lab),0);
+  const before=snapState(); setTimeout(()=>offerUndo(before,typeof lab==="function"?lab(b):lab,a==="eat"&&S.eaten.done.includes(b.dataset.k)?`<button data-act="eat_part" data-k="${esc(b.dataset.k)}">Порция</button>`:""),0);
 },true);
 
 /* ==================== ПОВТОРИТЬ ВЧЕРАШНИЙ ДЕНЬ ==================== */
@@ -4424,6 +4462,7 @@ document.addEventListener("click",e=>{
       S.rcMap[rcKey(it.raw)]=pid; stPut(pid,g,"Чек");
       if(it.price>0&&it.g>0) p.price={eur:Math.round(it.price/it.n*100)/100,g:it.g,t:Date.now()};
       if(shopNeed()[pid]&&!sh.bought[pid]) sh.bought[pid]=g});
+    const tot=L.reduce((a,x)=>a+num(x.price),0); if(tot>0){S.spend=(S.spend||[]).slice(-300); S.spend.push({iso:isoToday(),sum:Math.round(tot*100)/100,n:L.length})}
     closeSheet(); commit(); offerUndo(before,`Из чека в «Дома»: ${L.length} ${plural(L.length,["продукт","продукта","продуктов"])}`); return}
 });
 var IC_RECEIPT='<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>';
@@ -4459,6 +4498,40 @@ document.addEventListener("click",e=>{
     closeSheet(); commit(); offerUndo(before,`Запасы обновлены: ${ids.length}`); return}
 });
 
+/* ==================== ИТОГИ НЕДЕЛИ И ТРАТЫ ==================== */
+// Траты на еду: суммы чеков (S.spend: [{iso,sum,n}])
+const spendIn=(fromIso,toIso)=>(S.spend||[]).filter(x=>x.iso>=fromIso&&x.iso<=toIso);
+const eur=v=>v.toFixed(2).replace(".",",")+" €";
+function spendHtml(fromIso){
+  const L=spendIn(fromIso,isoToday()); if(!L.length) return "";
+  const sum=L.reduce((a,x)=>a+num(x.sum),0), wks=Math.max(1,daysBetween(fromIso,isoToday())/7);
+  return `<div class="grp">Траты на еду</div><section class="card"><div class="an-t"><div><span class="num big">${eur(sum)}</span> <span class="of">по ${L.length} ${plural(L.length,["чеку","чекам","чекам"])}</span></div>${wks>1.2?`<span class="pill neutral">≈ ${eur(sum/wks)} в неделю</span>`:""}</div>
+    <div class="note">Считается по чекам, загруженным через «Из чека». Покупки без чека сюда не попадают.</div></section>`}
+// Итоги прошлой недели: на «Сегодня» с понедельника по среду, пока не скрыли
+function lastWeek(){const ws=new Date(weekStart()); const a=new Date(ws); a.setDate(a.getDate()-7); const b=new Date(ws); b.setDate(b.getDate()-1); return [isoOf(a),isoOf(b)]}
+function weekSum(){
+  const [a,b]=lastWeek(), days=[]; for(let k=0;k<7;k++) days.push(isoAdd(a,k));
+  const logs=days.map(d=>(S.dayLog||{})[d]).filter(Boolean);
+  const t0=pDate(a).getTime(), t1=pDate(b).getTime()+864e5, ss=TR().sessions.filter(s=>s.start>=t0&&s.start<t1).length, plan=TR().week.filter(Boolean).length;
+  const ser=trendSeries(weightsAsc()), inW=ser.filter(p=>p.t<t1), before=inW.filter(p=>p.t<t0);
+  const wd=inW.length&&before.length&&inW[inW.length-1].t>=t0?inW[inW.length-1].tr-before[before.length-1].tr:null;
+  const sp=spendIn(a,b).reduce((s,x)=>s+num(x.sum),0);
+  return {a,b,logs,ss,plan,wd,sp,
+    k:logs.length?logs.reduce((s,L)=>s+L.k,0)/logs.length:0, tk:logs.length?logs.reduce((s,L)=>s+L.tk,0)/logs.length:0,
+    p:logs.length?logs.reduce((s,L)=>s+L.p,0)/logs.length:0, tp:logs.length?logs.reduce((s,L)=>s+(L.tp||0),0)/logs.length:0}}
+function weekSumHtml(){
+  if(todayIdx>2) return ""; const W=weekSum(); if(S.wkSeen===W.a) return "";
+  if(W.logs.length<2&&!W.ss&&W.wd==null) return "";
+  const cell=(v,l,cls)=>`<div><b class="num${cls?" "+cls:""}">${v}</b><span>${l}</span></div>`;
+  const kOk=W.tk&&Math.abs(W.k-W.tk)<=W.tk*0.07, pOk=W.tp&&W.p>=W.tp*0.9, tOk=!W.plan||W.ss>=W.plan;
+  const good=[W.logs.length>=2?kOk:null,W.logs.length>=2?pOk:null,W.plan?tOk:null].filter(x=>x!=null), score=good.filter(Boolean).length;
+  const head=!good.length?"Итоги прошлой недели":score===good.length?"Отличная неделя":score>=good.length-1?"Хорошая неделя":"Неделя позади";
+  const pa=pDate(W.a), pb=pDate(W.b);
+  return `<section class="card wks" data-key="wks"><div class="wks-top"><div><span class="eyebrow">${pa.getDate()} ${MONTHS[pa.getMonth()]} – ${pb.getDate()} ${MONTHS[pb.getMonth()]}</span><div class="nm-t">${head}</div></div><button class="x" data-act="wks_hide" aria-label="Скрыть итоги недели">✕</button></div>
+    <div class="wks-g">${W.logs.length>=2?cell(r(W.k),"ккал в день · норма "+r(W.tk),kOk?"t-ok":"t-warn")+cell(r(W.p)+" г","белок · норма "+r(W.tp),pOk?"t-ok":"t-warn"):""}${cell(W.ss+(W.plan?" из "+W.plan:""),"тренировок",tOk?"t-ok":"t-warn")}${W.wd!=null?cell(signed(W.wd,"кг"),"вес по тренду"):""}${W.sp>0?cell(eur(W.sp),"на еду"):""}</div>
+    <button class="lnk" data-act="td_go" data-m="body" data-t="analytics">Подробнее в «Обзоре»</button></section>`}
+document.addEventListener("click",e=>{const b=e.target.closest('[data-act="wks_hide"]'); if(!b||!S) return; S.wkSeen=lastWeek()[0]; commit()});
+
 /* ==================== НЕДЕЛЯ: МЕНЮ → ПОКУПКИ ==================== */
 /* Меню на 7 дней из базы. Упаковки переиспользуются: что осталось от пачки в понедельник, идёт в блюда следующих дней.
    Хранится как обычные меню на день (S.dayMenus), поэтому список покупок и «Рацион» подхватывают его сами. */
@@ -4489,8 +4562,8 @@ function shopCost(rows){let sum=0, own=0, any=0; rows.forEach(([id,g])=>{const k
 function weekCard(toBuy,st){
   const n=wkMenuDays(), cost=shopCost(toBuy.map(([id])=>[id,(st[id].bp||{}).g||0]));
   const costTxt=cost.sum>0?`≈ ${cost.sum.toFixed(2).replace(".",",")} €${cost.own<cost.any?` <small>${cost.own?"часть по средним ценам":"по средним ценам"}</small>`:""}`:"";
-  return `<section class="card wk" data-key="wk"><div class="wk-top"><div><span class="eyebrow">Неделя</span><div class="nm-t">${n?`Меню из базы · ${n} ${plural(n,["день","дня","дней"])}`:"По вашему рациону"}</div></div>${costTxt?`<div class="wk-cost num">${costTxt}</div>`:""}</div>
-    <div class="sub">${n?"Список ниже собран под это меню. Упаковки переходят из дня в день, лишнего не покупается. «Экономно» — меньше разных продуктов и дешевле, блюда могут повторяться.":"Список ниже — ваш стандартный рацион на 7 дней минус то, что дома. Можно собрать новое меню из базы блюд."}</div>
+  return `<section class="card wk" data-key="wk"><div class="wk-top"><div><span class="eyebrow">Неделя</span><div class="nm-t">${n?`Меню на ${n} ${plural(n,["день","дня","дней"])}`:"По вашему рациону"}</div></div>${costTxt?`<div class="wk-cost num">${costTxt}</div>`:""}</div>
+    <div class="sub">${n?"Список ниже — под это меню. Начатые пачки идут в блюда следующих дней.":"Список ниже — ваш рацион на 7 дней минус то, что дома. Или соберите новое меню из базы блюд."}</div>
     <div class="seg" data-seg="wkmode"><button data-act="wk_mode" data-v="1" aria-pressed="${SH().wkEco!==false}">Экономно</button><button data-act="wk_mode" data-v="0" aria-pressed="${SH().wkEco===false}">Разнообразно</button></div>
     <div class="grid2">${n?`<button class="btn block" data-act="wk_view">Посмотреть меню</button><button class="btn block" data-act="wk_build">Пересобрать</button>`:`<button class="btn primary block" data-act="wk_build">Меню на неделю</button><button class="btn block" data-act="td_go" data-m="food" data-t="day">Мой рацион</button>`}</div>
     <button class="lnk" data-act="ck_open">Перед покупками: проверить, что дома</button>${n?`<button class="lnk" data-act="wk_reset">Вернуть мой рацион</button>`:""}<div id="wkMsg"></div></section>`}
@@ -4637,7 +4710,7 @@ function viewOnboard(){
   const segB=(k,opts,cur)=>`<div class="seg" data-seg="ob_${k}">${opts.map(([v,l])=>`<button data-act="ob_set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join("")}</div>`;
   const fld=(id,lbl,val,step,ph,min,max)=>`<div class="field"><label for="${id}">${lbl}</label><input id="${id}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}" value="${esc(o.raw&&o.raw[id]!=null?o.raw[id]:o.body?val:"")}" placeholder="${ph}"></div>`;
   const msg=`<div id="obMsg" role="alert"></div>`;
-  if(st===0) return top+head(many?"Новый аккаунт":"Добро пожаловать","Пара вопросов, и приложение посчитает вашу норму калорий и БЖУ. Займёт минуту.")+
+  if(st===0) return top+(many?"":`<div class="ob-brand"><img src="icon-192.png" alt="" width="72" height="72"><div><b>RATIO</b><span>Build Your Balance</span></div></div>`)+head(many?"Новый аккаунт":"Добро пожаловать","Пара вопросов, и приложение посчитает вашу норму калорий и БЖУ. Займёт минуту.")+
     `<div class="field"><label for="obName">Как вас называть</label><input id="obName" autocomplete="given-name" value="${esc(o.named?acc.name:(o.name||""))}" placeholder="Имя"></div>
     <div class="grp">Цель</div><section class="card cells">${OB_GOALS.map(([v,t,s])=>pick("ob_goal",v,t,s,o.goal===v)).join("")}</section>${msg}
     <button class="btn primary block ob-next" data-act="ob_next">Далее</button>
@@ -4712,7 +4785,7 @@ async function bkBuild(){const ph=await photosForExport(); const o=JSON.parse(ex
 function bkOut(t,cls){const m=document.getElementById("bkSaveMsg"); if(m) m.innerHTML=t?`<div class="${cls||"hint"}">${t}</div>`:""}
 function bkDownload(f){const u=URL.createObjectURL(f); const l=document.createElement("a"); l.href=u; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000)}
 async function bkShare(f){
-  try{await navigator.share({files:[f],title:"Мой рацион: резервная копия"}); bkReady=null; bkMark(); render(); bkOut("Копия сохранена. Храните её в iCloud Drive: так она переживёт и очистку Safari, и смену телефона.")}
+  try{await navigator.share({files:[f],title:"RATIO: резервная копия"}); bkReady=null; bkMark(); render(); bkOut("Копия сохранена. Храните её в iCloud Drive: так она переживёт и очистку Safari, и смену телефона.")}
   catch(e){if(e&&e.name==="AbortError"){bkOut("");return}
     if(e&&e.name==="NotAllowedError"){bkReady=f; bkOut(`Файл готов. <button class="lnk" data-act="bk_share2">Открыть «Поделиться»</button>`); return}
     bkDownload(f); bkReady=null; bkMark(); render(); bkOut("Файл скачан. Найдёте его в «Файлах» → «Загрузки».")}}
@@ -4744,6 +4817,9 @@ function applyTextSize(){
   if(!isIOS) return; const pr=document.createElement("span"); pr.style.cssText="font:-apple-system-body;position:absolute;visibility:hidden"; pr.textContent="a";
   document.body.appendChild(pr); const px=parseFloat(getComputedStyle(pr).fontSize)||17; pr.remove();
   document.documentElement.style.fontSize=Math.max(15,Math.min(24,px))+"px"}
+/* Просим браузер не чистить данные приложения при нехватке места (iOS 17+ для приложений на экране «Домой») */
+var storeSafe=null;
+try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{storeSafe=!!p}).catch(()=>{})}catch(e){}
 applyTextSize(); window.addEventListener("pageshow",applyTextSize); document.addEventListener("visibilitychange",()=>{if(!document.hidden) applyTextSize()});
 
 useRoot(loadLocal());
