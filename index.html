@@ -935,6 +935,10 @@ body:has(#restBar:not([hidden])) .toast{bottom:calc(148px + env(safe-area-inset-
 #sheetTitle:focus{outline:none}
 .toprow>div:first-child{min-width:0}
 .toprow h1{font-size:min(2rem,38px)}
+.shi,.frow{touch-action:pan-y}
+body.dayv #view{touch-action:pan-y}
+.sheet{overscroll-behavior:contain}
+.sheet .grab,.sheet .shead{touch-action:none}
 /* v10: мастер первого запуска, резервная копия, жесты */
 body.obm .tabs{display:none}
 body.obm #view{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
@@ -1307,7 +1311,7 @@ function render(){
   if(S&&!S.ewDone) migrateEW();
   renderTabs();
   const v=document.getElementById("view"); v.dataset.mode=mode;
-  const ob=!!(S&&S.onboard); document.body.classList.toggle("obm",ob);
+  const ob=!!(S&&S.onboard); document.body.classList.toggle("obm",ob); document.body.classList.toggle("dayv",!ob&&tab==="day");
   const body = ob?viewOnboard():tab==="day"?viewDay():tab==="dishes"?viewDishDB():tab==="cook"?viewCook():tab==="products"?viewProducts():tab==="shop"?viewShop():tab==="stock"?viewStock()
     :tab==="workout"?viewWorkout():tab==="program"?viewProgram():tab==="history"?viewHistory():tab==="today"?viewToday():tab==="calendar"?viewCalendar():tab==="analytics"?viewAnalytics():tab==="photos"?viewPhotos():tab==="weight"?viewWeight():tab==="compare"?viewCompare():viewGoal();
   const seg=ob?"":navSeg(), back=!ob&&tab==="goal"?`<button class="navback" data-act="${gPage?"gback":"back"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${gPage?"Профиль":"Назад"}</button>`:"";
@@ -4438,7 +4442,10 @@ document.addEventListener("click",e=>{
     if(g.sheet||g.row||g.day) G=g},{passive:true});
   document.addEventListener("touchmove",e=>{
     if(!G) return; const t=e.touches[0]; G.dx=t.clientX-G.x; G.dy=t.clientY-G.y;
-    if(!G.dir){if(Math.abs(G.dx)<10&&Math.abs(G.dy)<10) return; G.dir=Math.abs(G.dx)>Math.abs(G.dy)*1.3?"h":"v";
+    // iPhone решает «прокрутка или нет» по первому движению: жест надо забрать сразу, иначе Safari его не отдаст
+    if(!G.dir){if(Math.abs(G.dx)<3&&Math.abs(G.dy)<3) return; G.dir=Math.abs(G.dx)>Math.abs(G.dy)?"h":"v";
+      if(G.dir==="h"&&!G.row&&!G.day){G=null; return}
+      if(G.dir==="v"&&!(G.sheet&&G.dy>0&&G.sheet.scrollTop<=0)){G=null; return}
       if(G.dir==="h"&&G.row){G.clip=G.row.closest(".card,.list"); if(G.clip) G.clip.classList.add("sw-clip"); G.row.style.transition="none"; G.w=G.row.offsetWidth}
       if(G.dir==="v"&&G.sheet&&G.dy>0){G.sheet.style.transition="none"; G.sheet.style.animation="none"}}
     if(G.dir==="h"&&G.row){let dx=G.dx; if(dx<0&&!G.L) dx=0; if(dx>0&&!G.R) dx=0; if(Math.abs(dx)>G.w*0.6) dx=Math.sign(dx)*(G.w*0.6+(Math.abs(dx)-G.w*0.6)*0.25);
