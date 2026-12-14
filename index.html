@@ -937,6 +937,10 @@ input.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .toprow h1{font-size:min(2rem,38px)}
 .savewarn{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:60;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--warn-soft);color:var(--ink);font-size:0.882353rem;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .qk{display:flex;flex-direction:column;gap:8px}
+.fx-seg button{font-size:0.764706rem;padding-left:4px;padding-right:4px}
+.fx-chips{padding:0;flex-wrap:wrap;margin-top:4px}
+.fx-sum{display:flex;gap:12px;align-items:baseline;justify-content:space-between;font-size:0.882353rem;color:var(--muted)}
+.fx-sum:empty{display:none}
 .qk-r{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 i.sw{width:10px;height:10px;border-radius:3px;flex:none}
 /* v10: мастер первого запуска, резервная копия, жесты */
@@ -3169,7 +3173,7 @@ function addExtra(x){ ensureToday(); x=stockForExtra(x); (S.extras[dateKey]=S.ex
 
 function sheetExtra(){
   ctx={mode:"extra"}; const rec=recentExtras();
-  openSheet("Съел вне плана",`<div class="qk"><span class="flabel">Быстро, без поиска</span>
+  openSheet("Съел вне плана",`<div class="qk"><span class="flabel">Еда вне дома · КБЖУ примерно</span><div id="fxBox">${fastHtml()}</div><div id="fxSum" class="fx-sum"></div>
     <div class="qk-r"><div class="field"><label for="qK">Ккал</label><input id="qK" type="number" inputmode="decimal" placeholder="ккал"></div><div class="field"><label for="qP">Белок, г</label><input id="qP" type="number" inputmode="decimal" placeholder="не обяз."></div></div>
     <div class="field"><label for="qN">Что это</label><input id="qN" placeholder="не обязательно, например шаурма"></div><div id="qMsg" class="note" style="color:var(--bad)"></div>
     <button class="btn primary block" data-act="x_quick">Добавить</button></div><div class="grp">Или точно, из продуктов</div>
@@ -4292,6 +4296,40 @@ document.addEventListener("click",e=>{const b=e.target.closest('[data-act="theme
 let tipsOn=(()=>{try{return localStorage.getItem("ration_tips")==="1"}catch(e){return false}})();
 document.body.classList.toggle("tips",tipsOn);
 document.addEventListener("click",e=>{const b=e.target.closest('[data-act="tips"]'); if(!b) return; tipsOn=b.dataset.v==="1"; try{localStorage.setItem("ration_tips",tipsOn?"1":"0")}catch(x){} document.body.classList.toggle("tips",tipsOn); render()});
+/* ==================== ТИПИЧНАЯ ЕДА ВНЕ ДОМА (Германия) ==================== */
+/* Средние цифры по типичным порциям: [название, ккал, белок, жиры, углеводы]. Это оценка, точнее только на сайте сети. */
+const FAST=[
+ ["Дёнер",[
+  ["Дёнер в хлебе",700,35,30,65],["Дюрюм (дёнер в лаваше)",750,38,32,75],["Дёнер-бокс с картошкой",800,35,42,70],["Дёнер-тарелка с салатом и рисом",850,45,35,85],
+  ["Лахмаджун с начинкой",450,20,15,55],["Фалафель в хлебе",600,18,25,75],["Карривурст с картошкой",750,20,42,70],["Братвурст в булочке",450,16,28,32]]],
+ ["McDonald's",[
+  ["Big Mac",505,27,25,42],["Cheeseburger",300,16,12,31],["Hamburger",250,13,8,30],["McChicken",390,16,18,40],["Big Tasty Bacon",800,40,50,45],
+  ["McNuggets 6 шт",260,15,16,14],["McNuggets 9 шт",390,22,24,21],["Картошка фри средняя",330,4,16,42],["Картошка фри маленькая",230,3,11,29],
+  ["Coca-Cola 0,4 л",170,0,0,42],["Cola Zero 0,4 л",1,0,0,0],["McFlurry",340,8,11,52],["Соус (порция)",60,0,5,4]]],
+ ["Пицца/Sub",[
+  ["Пицца Маргарита целая",850,35,28,115],["Пицца салями целая",1000,42,42,110],["Пицца, 1 кусок (⅛)",270,11,10,34],
+  ["Subway 15 см, курица",350,25,6,48],["Subway 30 см, курица",700,50,12,96],["Subway 15 см, тунец",480,20,24,44],["Subway 15 см, итальянский BMT",410,20,17,45]]],
+ ["Пекарня",[
+  ["Брецель",220,6,2,44],["Булочка с колбасой или сыром",350,14,14,40],["Круассан",250,5,13,27],["Шоколадный круассан",320,5,17,36],
+  ["Кусок пирога (Kuchen)",350,5,15,48],["Капучино",120,6,6,9],["Латте макиато",160,8,8,13],["Энергетик 0,25 л",115,0,0,28]]]
+];
+let fastGrp=0;
+function fastHtml(){
+  const g=FAST[fastGrp]||FAST[0];
+  return `<div class="seg fx-seg">${FAST.map((x,i)=>`<button data-act="fx_grp" data-i="${i}" aria-pressed="${i===fastGrp}">${esc(x[0])}</button>`).join("")}</div>
+    <div class="vchips fx-chips">${g[1].map(([n,k],i)=>`<button class="vchip" data-act="fx_add" data-i="${i}" aria-label="Добавить: ${esc(n)}, примерно ${k} ккал">${esc(n)} · ${k}</button>`).join("")}</div>`;
+}
+function fastSum(){const b=ctx.fx||[]; const el=document.getElementById("fxSum"); if(!el) return;
+  el.innerHTML=b.length?`<span>${esc(b.map(x=>x[0]).join(" + "))}</span><button class="lnk" data-act="fx_clr">Сбросить</button>`:""}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="fx_grp"){fastGrp=+b.dataset.i; const box=document.getElementById("fxBox"); if(box) box.innerHTML=fastHtml(); return}
+  if(a==="fx_add"){const it=(FAST[fastGrp]||FAST[0])[1][+b.dataset.i]; if(!it) return; ctx.fx=(ctx.fx||[]).concat([it]);
+    const sum=i=>ctx.fx.reduce((s,x)=>s+x[i],0), K=document.getElementById("qK"), Pp=document.getElementById("qP"), N=document.getElementById("qN");
+    if(K) K.value=sum(1); if(Pp) Pp.value=sum(2); if(N) N.value=ctx.fx.map(x=>x[0]).join(" + "); fastSum(); return}
+  if(a==="fx_clr"){ctx.fx=[]; ["qK","qP","qN"].forEach(id=>{const el=document.getElementById(id); if(el) el.value=""}); fastSum(); return}
+},true);
+
 /* ==================== ПОИСК ПО ВСЕМУ ПРИЛОЖЕНИЮ ==================== */
 var IC_SEARCH='<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>';
 const gsNorm=s=>String(s||"").toLowerCase().replace(/ё/g,"е");
@@ -4323,7 +4361,7 @@ document.addEventListener("click",e=>{
   if(a==="addcat"&&document.getElementById("gsQ")) setTimeout(gsRun,0);
   if(a==="x_quick"){const k=num(document.getElementById("qK").value), p=num(document.getElementById("qP").value), n=(document.getElementById("qN").value||"").trim();
     if(!(k>0)){const m=document.getElementById("qMsg"); if(m) m.textContent="Впишите калории."; return}
-    addExtra({name:n||"Быстрая запись",g:0,kcal:k,p,f:0,c:0}); closeSheet(); commit(); return}
+    const fx=ctx.fx||[], same=fx.length&&fx.reduce((a,x)=>a+x[1],0)===k; addExtra({name:n||"Быстрая запись",g:0,kcal:k,p,f:same?fx.reduce((a,x)=>a+x[3],0):0,c:same?fx.reduce((a,x)=>a+x[4],0):0}); closeSheet(); commit(); return}
 });
 
 /* ==================== РЕКОРДЫ ==================== */
