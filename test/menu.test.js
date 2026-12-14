@@ -45,6 +45,8 @@ for(const id of byId.keys()) check(MENU.NAMES[id]&&MENU.NAMES[id][0]&&MENU.NAMES
 for(const id of Object.keys(MENU.NAMES)) check(byId.has(id),`название для неизвестного продукта ${id}`);
 for(const [id,pk] of Object.entries(MENU.PACKS)){check(byId.has(id),`упаковка для неизвестного продукта ${id}`); check(pk[0]>0&&pk[1].length===3&&pk[2],`упаковка: ${id}`)}
 for(const id of byId.keys()) check(MENU.PACKS[id]||(MENU.UNITS[id]&&MENU.UNITS[id].pc),`неизвестно, как покупать: ${id}`);
+for(const d of MENU.DISHES) check((MENU.STEPS[d.id]||[]).length>=1,`нет шагов: ${d.id}`);
+for(const id of Object.keys(MENU.OLD_T)) check((MENU.STEPS[id]||[]).length>=1,`нет шагов у старой идеи: ${id}`);
 check(MENU.fitsSlot(MENU.DISHES.find(d=>d.m==="l"),"dinner"),"обед должен подходить на ужин");
 check(MENU.timeTag(20)==="fast"&&MENU.timeTag(21)==="mid"&&MENU.timeTag(46)==="long","метки времени");
 
