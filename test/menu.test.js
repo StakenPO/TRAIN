@@ -1,0 +1,43 @@
+// Проверка базы блюд: node test/menu.test.js
+const fs=require("fs"), path=require("path"), assert=require("assert");
+const MENU=require("../menu.js");
+
+// Каталог приложения берём прямо из index.html, чтобы проверять ровно то, что увидит пользователь
+const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+const start=html.indexOf("const CATALOG=["), end=html.indexOf("/* ---------- Идеи блюд");
+assert(start>0&&end>start,"не найден каталог в index.html");
+const CATALOG=new Function("window",html.slice(start,end)+";return CATALOG")({});
+const byId=new Map(CATALOG.map(c=>[c.id,c]));
+MENU.ING.forEach(c=>{if(!byId.has(c.id)) byId.set(c.id,c)});
+
+let fails=0; const check=(ok,msg)=>{if(!ok){fails++; console.log("✗ "+msg)}};
+
+// Продукты: без повторов, разумные КБЖУ, у всех есть цена
+const ids=MENU.ING.map(c=>c.id);
+check(new Set(ids).size===ids.length,"повторяющиеся id продуктов");
+for(const c of byId.values()){
+  const k=c.p*4+c.f*9+c.c*4;
+  check(Math.abs(k-c.kcal)<=Math.max(25,c.kcal*0.2),`КБЖУ не сходится с калориями: ${c.name} (${c.kcal} против ${Math.round(k)})`);
+  check((c.eur||MENU.PRICE[c.id])>0,`нет цены: ${c.name}`);
+}
+
+// Блюда: всё из известных продуктов, калории в пределах для приёма
+const RANGE={b:[380,650],l:[480,780],d:[450,780],s:[180,400]};
+const dids=MENU.DISHES.map(d=>d.id);
+check(new Set(dids).size===dids.length,"повторяющиеся id блюд");
+check(MENU.DISHES.length===82,"ожидалось 82 блюда, есть "+MENU.DISHES.length);
+for(const d of MENU.DISHES){
+  check(RANGE[d.m],`${d.id}: неизвестный приём ${d.m}`);
+  check(d.t>0,`${d.id}: нет времени`);
+  check(!d.it.some(([id])=>id==="c_eggwhite"),`${d.id}: жидкий белок не используем`);
+  let kcal=0,p=0;
+  for(const [id,g] of d.it){const c=byId.get(id); check(c,`${d.id}: нет продукта ${id}`); check(g>0,`${d.id}: граммы ${id}`); if(c){kcal+=c.kcal*g/100; p+=c.p*g/100}}
+  const [lo,hi]=RANGE[d.m]||[0,1e9];
+  check(kcal>=lo&&kcal<=hi,`${d.id} «${d.name}»: ${Math.round(kcal)} ккал вне ${lo}–${hi}`);
+  if(d.m!=="s") check(p>=20,`${d.id} «${d.name}»: мало белка (${Math.round(p)} г)`);
+}
+check(MENU.fitsSlot(MENU.DISHES.find(d=>d.m==="l"),"dinner"),"обед должен подходить на ужин");
+check(MENU.timeTag(20)==="fast"&&MENU.timeTag(21)==="mid"&&MENU.timeTag(46)==="long","метки времени");
+
+console.log(fails?`Ошибок: ${fails}`:`OK: ${MENU.DISHES.length} блюд, ${byId.size} продуктов`);
+process.exit(fails?1:0);
