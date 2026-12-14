@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+export default async a => { await a.go(); await a.ev(`localStorage.setItem("ration_v2", ${JSON.stringify(fs.readFileSync(process.env.SEED,'utf8'))})`); await a.go();
+  await a.ev('mode="today";render()'); await a.click('[data-act=t_start]'); await a.sleep(500); await a.shot('active', true);
+  a.log(await a.ev('document.querySelector("#view").innerText.slice(0,600)'));
+  await a.ev("TR().active=null;commit()");
+  await a.ev('mode="today";render()'); await a.sleep(200);
+  const k = await a.ev('S.slots.find(s=>!S.eaten.done.includes(s.key)).key');
+  const f0 = await a.ev('Math.round(factToday()[0])');
+  await a.ev('mode="food";tab="day";render()'); await a.ev(`document.querySelector('[data-act=eat][data-k="${k}"]').click()`); await a.sleep(300); await a.shot('toast', false);
+  await a.click('[data-act=eat_part]'); await a.sleep(300); await a.shot('part', false);
+  await a.click(`[data-act=eat_pset][data-f="0.5"]`); await a.sleep(200);
+  a.log('kcal', f0, '->', await a.ev('Math.round(factToday()[0])'), 'part', await a.ev('JSON.stringify(S.eaten.part)'), 'log', await a.ev('JSON.stringify(S.dayLog[isoToday()])'));
+  await a.ev('mode="food";tab="day";render()'); a.log('btn', await a.ev(`document.querySelector('[data-act=eat][data-k="${k}"]').innerText`));
+  await a.ev(`document.querySelector('[data-act=eat][data-k="${k}"]').click()`); a.log('unmark part', await a.ev('JSON.stringify(S.eaten.part)'), await a.ev('Math.round(factToday()[0])'));
+};

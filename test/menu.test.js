@@ -10,7 +10,15 @@ const CATALOG=new Function("window",html.slice(start,end)+";return CATALOG")({})
 const byId=new Map(CATALOG.map(c=>[c.id,c]));
 MENU.ING.forEach(c=>{if(!byId.has(c.id)) byId.set(c.id,c)});
 
-let fails=0; const check=(ok,msg)=>{if(!ok){fails++; console.log("✗ "+msg)}};
+const lowP=[]; let fails=0; const check=(ok,msg)=>{if(!ok){fails++; console.log("✗ "+msg)}};
+
+// Роли ингредиентов: у каждого продукта блюд есть роль и пределы
+const ROLES=Object.keys(MENU.ROLE_LIM);
+MENU.DISHES.forEach(d=>d.it.forEach(([id])=>{const r=MENU.roleOf(id,byId.get(id)); check(ROLES.includes(r),`${d.id}: у ${id} неизвестная роль ${r}`)}));
+Object.values(MENU.ROLE_LIM).forEach(([a,b])=>check(a>0&&a<1&&b>1&&b<=2.2,"пределы роли вне 0–2,2"));
+check(MENU.roleOf("oil",byId.get("oil"))==="fat"&&MENU.roleOf("c_onion",byId.get("c_onion"))==="flavor"&&MENU.roleOf("chicken",byId.get("chicken"))==="main"&&MENU.roleOf("rice",byId.get("rice"))==="side"&&MENU.roleOf("c_avocado",byId.get("c_avocado"))==="fat","роли базовых продуктов");
+// свой продукт без записи в таблице: роль по составу
+check(MENU.roleOf("p_x",{name:"Сливочное масло",kcal:740,p:0.7,f:82,c:0.6})==="fat"&&MENU.roleOf("p_y",{name:"Протеиновый пудинг",kcal:80,p:10,f:1,c:7})==="main","роль своего продукта по составу");
 
 // Продукты: без повторов, разумные КБЖУ, у всех есть цена
 const ids=MENU.ING.map(c=>c.id);
@@ -25,7 +33,9 @@ for(const c of byId.values()){
 const RANGE={b:[380,650],l:[480,780],d:[450,780],s:[180,400]};
 const dids=MENU.DISHES.map(d=>d.id);
 check(new Set(dids).size===dids.length,"повторяющиеся id блюд");
-check(MENU.DISHES.length===82,"ожидалось 82 блюда, есть "+MENU.DISHES.length);
+// 82 обычных блюда + блюда Meal prep (MENU.PREP); число берём из базы, а не жёстко
+check(MENU.DISHES.length===82+MENU.PREP.length,`ожидалось ${82+MENU.PREP.length} блюд, есть ${MENU.DISHES.length}`);
+check(MENU.DISHES.filter(d=>d.prep).length===MENU.PREP.length,"у каждого блюда Meal prep должна быть пометка prep");
 for(const d of MENU.DISHES){
   check(RANGE[d.m],`${d.id}: неизвестный приём ${d.m}`);
   check(d.t>0,`${d.id}: нет времени`);
@@ -33,8 +43,15 @@ for(const d of MENU.DISHES){
   let kcal=0,p=0;
   for(const [id,g] of d.it){const c=byId.get(id); check(c,`${d.id}: нет продукта ${id}`); check(g>0,`${d.id}: граммы ${id}`); if(c){kcal+=c.kcal*g/100; p+=c.p*g/100}}
   const [lo,hi]=RANGE[d.m]||[0,1e9];
-  check(kcal>=lo&&kcal<=hi,`${d.id} «${d.name}»: ${Math.round(kcal)} ккал вне ${lo}–${hi}`);
-  if(d.m!=="s") check(p>=20,`${d.id} «${d.name}»: мало белка (${Math.round(p)} г)`);
+  if(!d.prep){ // обычные блюда: базовая порция уже под приём
+    check(kcal>=lo&&kcal<=hi,`${d.id} «${d.name}»: ${Math.round(kcal)} ккал вне ${lo}–${hi}`);
+    if(d.m!=="s") check(p>=20,`${d.id} «${d.name}»: мало белка (${Math.round(p)} г)`);
+  } else { // Meal prep: порция как на этикетке; в пределах ролей ингредиентов она должна доходить до диапазона приёма
+    const [kl,kh,ph]=MENU.kcalRange({items:d.it},{ing:id=>byId.get(id)});
+    check(kh>=lo&&kl<=hi,`${d.id} «${d.name}»: в пределах ролей только ${Math.round(kl)}–${Math.round(kh)} ккал, нужно ${lo}–${hi}`);
+    if(d.m!=="s") check(ph>=20,`${d.id} «${d.name}»: даже максимум даёт мало белка (${Math.round(ph)} г)`);
+    if(ph<30&&d.m!=="s") lowP.push(`${d.id} «${d.name}» — до ${Math.round(ph)} г`);
+  }
 }
 for(const [id,u] of Object.entries(MENU.UNITS)){
   check(byId.has(id),`единица для неизвестного продукта ${id}`);
@@ -50,5 +67,6 @@ for(const id of Object.keys(MENU.OLD_T)) check((MENU.STEPS[id]||[]).length>=1,`�
 check(MENU.fitsSlot(MENU.DISHES.find(d=>d.m==="l"),"dinner"),"обед должен подходить на ужин");
 check(MENU.timeTag(20)==="fast"&&MENU.timeTag(21)==="mid"&&MENU.timeTag(46)==="long","метки времени");
 
-console.log(fails?`Ошибок: ${fails}`:`OK: ${MENU.DISHES.length} блюд, ${byId.size} продуктов`);
+if(lowP.length) console.log(`Блюда Meal prep с небольшим белком (подходят не под каждую цель, планировщик это учитывает): ${lowP.join("; ")}`);
+console.log(fails?`Ошибок: ${fails}`:`OK: ${MENU.DISHES.length} блюд (${MENU.PREP.length} Meal prep), ${byId.size} продуктов`);
 process.exit(fails?1:0);

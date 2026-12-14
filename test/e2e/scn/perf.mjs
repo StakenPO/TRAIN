@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+export default async a => { await a.go(); await a.ev(`localStorage.setItem("ration_v2", ${JSON.stringify(fs.readFileSync(process.env.SEED,'utf8'))})`); await a.go();
+  await a.send('Emulation.setCPUThrottlingRate',{rate:6});
+  const t = async (name, setup, code) => { await a.ev(setup); await a.sleep(200); const ms = await a.ev(`(()=>{const t0=performance.now(); ${code}; return Math.round(performance.now()-t0)})()`); a.log(name, ms+'ms'); };
+  await t('render today','mode="today";render()','render()');
+  await t('render day','mode="food";tab="day";render()','render()');
+  await t('render shop','mode="food";tab="shop";render()','render()');
+  await t('render stock','mode="food";tab="stock";stView="home";render()','render()');
+  await t('commit day','mode="food";tab="day";render()','commit()');
+  await t('saveLocal','0','saveLocal()');
+  await t('shopNeed x1','0','shopNeed()');
+  await t('render prog','mode="progress";render()','render()');
+  await t('chooser','mode="food";tab="day";render()','document.querySelector("[data-act=choose]").click()');
+  await t('startup parse', '0', 'JSON.parse(localStorage.getItem("ration_v2"))');
+};

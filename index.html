@@ -1672,7 +1672,7 @@ function sheetDmDraft(){const x=dmDraft; if(!x) return;
   const rel=relaxTxt(res.relaxed);
   const cards=res.meals.map((ml,mi)=>dmMealCard(ml,mi,`<button class="lnk" data-act="dm_rep" data-i="${mi}">Заменить</button><button class="lnk" data-act="dm_no" data-i="${mi}">Не нравится</button><button class="lnk" data-act="dm_cook" data-i="${mi}">Как готовить</button>`)).join("");
   openSheet(`Меню: ${WDF[x.d]}, ${dateTxt(x.iso)}`,`${hs}${miss.length?`<div class="hint warn">Из запасов не собрать: ${esc(miss.join(", "))}. Эти приёмы останутся как в рационе.</div>`:""}<div class="chips">${macChips(res.tot)}<span class="chip num">${res.cost.toFixed(2)} € за день</span></div>
-    <div class="note">${x.part?`На оставшиеся приёмы: ${r(x.T.kcal)} ккал, белок от ${r(x.T.p)} г.`:`Норма ${r(T.kcal)} ккал, белок от ${r(T.p)} г.`} ${res.ok?"Меню в неё попадает.":"Точно попасть не вышло, проверьте граммы."}</div>
+    <div class="note">${x.part?`На оставшиеся приёмы: ${r(x.T.kcal)} ккал, белок от ${r(x.T.p)} г.`:`Норма ${r(T.kcal)} ккал, белок от ${r(T.p)} г.`} ${res.ok?"Меню в неё попадает.":"Точно попасть не вышло, проверьте граммы."}</div>${(res.unfit||[]).length?`<div class="hint warn">${res.unfit.map(u=>`«${esc(u.name)}» не подходит под норму: ${esc(u.text)}. Лучше заменить.`).join("<br>")}</div>`:""}
     ${rel?`<div class="hint">Подходящих блюд было мало, поэтому фильтр ослаблен ${rel}.</div>`:""}
     ${cards}
     <div class="grid2"><button class="btn" data-act="dm_again">Другой вариант</button><button class="btn primary" data-act="dm_ok">Принять</button></div>
@@ -4854,7 +4854,7 @@ function homeDishes(){
 const wkIsos=()=>[0,1,2,3,4,5,6].map(k=>isoAdd(isoToday(),k));
 const wkMenuDays=()=>wkIsos().filter(iso=>DM(iso)).length;
 const ownPrice=p=>p&&p.price&&num(p.price.eur)>0&&num(p.price.g)>0?num(p.price.eur)/num(p.price.g)*1000:0;
-function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false||mode==null) mode="var"; const eco=mode==="eco", home=mode==="home", HD=home?homeDishes():[]; let fromHome=0, slotsAll=0, fullDays=0, okDays=0, noB=0;
+function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false||mode==null) mode="var"; const eco=mode==="eco", home=mode==="home", HD=home?homeDishes():[]; let fromHome=0, slotsAll=0, fullDays=0, okDays=0, noB=0; const uf=[]; buildWeek.unfit=uf;
   // виртуальные запасы по id справочника: что дома сейчас
   const vs={}; Object.keys(ST().items).forEach(id=>{if(P(id)) vs[vkOf(id)]=(vs[vkOf(id)]||0)+stG(id)});
   ensureToday(); let n=0; const bought=new Set(Object.keys(vs).filter(k=>vs[k]>0));
@@ -4874,7 +4874,7 @@ function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false
         ml.items=ml.items.map(([cid,g])=>{const k=vk(cid), have=vs[k]||0; if(g>have&&(g>8||have<=0)){const p=srcOf(cid); g=Math.max(0,p?Math.min(have,snapG(p,have)):have)} vs[k]=Math.max(0,have-g); return [cid,g]}).filter(([,g])=>g>0); return ml.items.length>0});
       if(!res.meals.length) return;
       if(res.meals.reduce((t,ml)=>t+ml.items.reduce((x,[cid,g])=>{const p=srcOf(cid); return x+(p?p.kcal*g/100:0)},0),0)>=T0*0.9) okDays++;
-      dmStore(iso,res); S.dayMenus[iso].home=true; n++; return}
+      uf.push(...(res.unfit||[]).map(u=>Object.assign({iso},u))); dmStore(iso,res); S.dayMenus[iso].home=true; n++; return}
     if(eco){o.budget="cheap"; o.recent=prev; // экономно: повторять можно, но не день в день; новых продуктов — минимум
       if(k>0){const nw=dd=>dd.items.filter(([cid,g])=>g>15&&!bought.has(cid)).length;
         for(const thr of [1,2]){const f=o.dishes.filter(dd=>nw(dd)<=thr); if(o.slots.every(sl=>f.filter(dd=>o.fits(dd,sl.key)).length>=3)){o.dishes=f; break}}}}
@@ -4883,7 +4883,7 @@ function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false
     res.meals.forEach(ml=>ml.items.forEach(([cid,g])=>{const have=vs[cid]||0;
       if(have>=g){vs[cid]=have-g; return}
       const p=srcOf(cid), bp=p?buyPlan(p,g-have):null; vs[cid]=Math.max(0,have+(bp?bp.g:g-have)-g)}));
-    dmStore(iso,res); n++});
+    uf.push(...(res.unfit||[]).map(u=>Object.assign({iso},u))); dmStore(iso,res); n++});
   buildWeek.last=home?{fromHome,slotsAll,fullDays,okDays,noB}:null;
   return n}
 document.addEventListener("change",e=>{const t=e.target; if(!t||!S||(t.id!=="shEur"&&t.id!=="shEurG")) return; const p=P(ctx.shId); if(!p) return; priceRead(p,"sh"); commit()});
@@ -4924,7 +4924,7 @@ function sheetWeek(){
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="wk_build"){const m=document.getElementById("wkMsg"); if(wkMenuDays()&&!b.dataset.ok){if(m) m.innerHTML=`<div class="hint warn">Собрать меню на неделю заново? Текущее меню на эти дни заменится.</div><button class="btn primary block" data-act="wk_build" data-ok="1">Да, пересобрать</button>`; return}
-    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(wkMode()); commit(); const L=buildWeek.last; offerUndo(before,L?(L.fromHome?`Запасов хватит на ${L.okDays} из 7 дней`+(L.noB?` · ${L.noB} ${plural(L.noB,["день","дня","дней"])} без отдельного приёма`:""):"Из запасов меню не собрать"):n?"Меню на неделю собрано":"Не получилось собрать меню"); if(n) sheetWeek()},30); return}
+    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(wkMode()); commit(); const L=buildWeek.last; offerUndo(before,(L?(L.fromHome?`Запасов хватит на ${L.okDays} из 7 дней`+(L.noB?` · ${L.noB} ${plural(L.noB,["день","дня","дней"])} без отдельного приёма`:""):"Из запасов меню не собрать"):n?"Меню на неделю собрано":"Не получилось собрать меню")+(!L&&(buildWeek.unfit||[]).length?` · ${buildWeek.unfit.length} ${plural(buildWeek.unfit.length,["блюдо","блюда","блюд"])} не дотягивает до нормы, лучше заменить`:"")); if(n) sheetWeek()},30); return}
   if(a==="wk_view"){sheetWeek(); return}
   if(a==="wk_mode"){const v=b.dataset.v; SH().wkMode=v; SH().wkEco=v!=="var"; commit(); return}
   if(a==="wk_day"){closeSheet(); mode="food"; tab="day"; selDay=+b.dataset.d; render(); window.scrollTo(0,0); return}
