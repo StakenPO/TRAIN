@@ -393,9 +393,9 @@ input[type=number]{-moz-appearance:textfield}
 .steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:0.882353rem;line-height:1.45}
 .steps li::marker{color:var(--muted);font-weight:600}
 .dmm{display:flex;flex-direction:column;gap:6px}.dm-t .ttl{font-weight:600;font-size:0.941176rem}
-.dm-s{font-size:0.764706rem;color:var(--muted)}.dm-b{display:flex;gap:6px;flex-wrap:wrap}
+.dm-s{font-size:0.764706rem;color:var(--muted)}.dm-pl{display:flex;gap:6px;flex-wrap:wrap}
 .dmm .ing{font-size:0.764706rem;color:var(--muted);line-height:1.4}.dm-a{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
-.dmbar{display:flex;flex-direction:column;gap:12px}.meal .dm-b{padding:0 16px 8px}
+.dmbar{display:flex;flex-direction:column;gap:12px}.meal .dm-pl{padding:0 16px 8px}
 .seg.chf{margin-top:8px}.seg.chf button{white-space:nowrap;padding-inline:4px}
 .amt{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.2;text-align:right}
 .amt small{font-size:0.705882rem;font-weight:500;color:var(--muted)}
@@ -721,6 +721,13 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .dchev{width:6px;height:6px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:rotate(45deg) translateY(-2px)}
 .item.add{color:var(--accent);font-weight:500}
 .adds{display:flex}
+.fitg{color:var(--accent)}
+.fitnote{margin-bottom:4px}
+.skb{appearance:none;border:0;cursor:pointer;width:34px;height:34px;border-radius:50%;background:var(--raise);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;margin-left:auto;margin-right:8px;padding:0;flex:none}
+.skb svg,.skb-l svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.nm-f3{grid-template-columns:1fr 1.25fr 48px}
+.nm-f3 .btn{white-space:nowrap;padding-inline:10px}
+.skb-l{width:48px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .ob-brand{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
 .ob-brand img{border-radius:17px;box-shadow:0 6px 24px rgba(31,224,198,.25)}
 .ob-brand b{display:block;font-size:1.411765rem;letter-spacing:.12em}
@@ -734,6 +741,13 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .part-g .btn{display:flex;flex-direction:column;gap:2px;padding:10px 4px}
 .part-g small{font-size:0.705882rem;font-weight:400;opacity:.75}
 .dm-lnk{display:inline-flex;align-items:center;gap:6px;align-self:flex-start}
+.row.off .n,.row.off .r{opacity:.45}
+.lblcmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lblcmp>div{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:14px;background:var(--raise)}.lblcmp b{font-size:1.0588rem}.lblcmp span.num{font-size:0.8235rem;color:var(--muted)}.lblcmp small{font-weight:600;color:var(--muted)}.lblcmp small.warn,.h.warn{color:var(--warn)}
+.dmchip{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:36px;padding:0 6px 0 12px;border:0;border-radius:99px;background:var(--raise);color:var(--accent);font:inherit;font-size:0.882353rem;font-weight:600;cursor:pointer}
+.dmchip>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dmchip .dmc{color:var(--muted);font-weight:500}
+.dmchip .dmm{width:28px;height:28px;padding:6px;fill:var(--muted);stroke:none;border-radius:99px}
+.dmchip:active{transform:scale(.97)}
 .dm-lnk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .adds .item.add{flex:1;min-width:0}
 .adds .item.add+.item.add{justify-content:flex-end;text-align:right}
@@ -1204,6 +1218,7 @@ const haveCat=c=>S.products.some(p=>p.id===c.id||p.catId===c.id);
 let ROOT=null, dbRef=null, saving=false, again=false, timer=null, syncState="local";
 function fix(s){ // защитить от неполных или старых данных
   const d=clone(DEFAULT); if(!s||typeof s!=="object") return d;
+  if(s.favRec!=null&&!Array.isArray(s.favRec)) s.favRec=[];
   const p=s.profile||{};
   if(p.steps===undefined){ // старый формат: был только коэффициент активности
     p.steps=5000; p.trainings=3; p.trainMin=60; p.pace=0.5;
@@ -1266,7 +1281,7 @@ function syncHtml(){
   const nm=((ROOT.accounts[ROOT.active]||{}).name||"").trim(), ini=esc((nm[0]||"Я").toUpperCase()), al=m[0]==="err"||m[0]==="warn";
   return `<span class="hdr-r" id="sync"><button class="avatar${al?" alert":""}" data-act="profile" aria-label="Профиль и настройки${al?". "+m[1]:""}">${ini}</button></span>`;
 }
-function commit(rerender=true){ROOT.updatedAt=Date.now(); snapToday(); saveLocal(); if(rerender) render(); clearTimeout(timer); timer=setTimeout(flush,700)}
+function commit(rerender=true){try{rdSync()}catch(e){console.error(e)} try{autoFit()}catch(e){} ROOT.updatedAt=Date.now(); snapToday(); saveLocal(); if(rerender) render(); clearTimeout(timer); timer=setTimeout(flush,700)}
 async function flush(){
   if(!dbRef) return; if(saving){again=true;return}
   if(navigator.onLine===false){setSync("offline"); return}
@@ -1443,10 +1458,11 @@ function viewDay(){
     <div class="list">${S.ewReport.map(x=>`<div class="row" style="cursor:default"><span class="w"><span class="n">${esc(x.where)}</span><span class="h">${esc(x.from)} → ${esc(x.to)}</span></span></div>`).join("")}</div>
     <button class="btn block" data-act="ew_ok">Понятно</button></section>`;
   const dIso=isoOfDay(d), dm=DM(dIso);
-  h+=dm?`<section class="card dmbar" data-key="dmbar"><div><div class="eyebrow">Меню на ${dateTxt(dIso)}</div><div class="sub num">${dm.cost!=null?"≈ "+dm.cost.toFixed(2)+" € за день · ":""}вместо обычного рациона</div></div>
-      <div class="grid2"><button class="btn" data-act="dm_make" data-d="${d}">Пересобрать</button><button class="btn" data-act="dm_reset" data-d="${d}">Обычный рацион</button></div></section>`
+  // меню на день: одна тихая строка; «Пересобрать» и «Обычный рацион» — в меню по нажатию
+  h+=dm?`<button class="dmchip" data-act="dm_more" data-d="${d}" data-key="dmbar" aria-label="Меню на ${dateTxt(dIso)}: пересобрать или вернуть обычный рацион">${IC_SPARK}<span>Меню дня${dm.cost!=null?` <span class="num dmc">· ≈ ${dm.cost.toFixed(2).replace(".",",")} €</span>`:""}</span><svg class="dmm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg></button>`
     :isToday&&S.slots.every(s=>S.eaten.done.includes(s.key))?""
     :`<button class="lnk dm-lnk" data-act="dm_make" data-d="${d}" data-key="dmmake">${IC_SPARK}Новое меню на ${isToday?(S.eaten.done.length?"остаток дня":"сегодня"):dateTxt(dIso)}</button>`;
+  if(isToday) h+=fitNote();
   if(S.mplan) h+=`<button class="lnk" data-act="td_go" data-m="food" data-t="stock" data-sv="plan">План из запасов${S.mplan.accepted?" · принят":""}: открыть</button>`;
   h+=`<nav class="week" aria-label="Дни недели">${[0,1,2,3,4,5,6].map(k=>(todayIdx+k)%7).map(i=>{const off=Math.abs(dayTotal(i)[0]-dayTarget(i).kcal)>150&&dayTotal(i)[0]>0; return `<button class="dayb${i===todayIdx?" today":""}${isStd(i)?"":" mod"}${off?" off":""}" data-act="day" data-d="${i}" aria-pressed="${i===d}" aria-label="${WDF[i]}, ${pDate(isoOfDay(i)).getDate()}${isStd(i)?"":", изменён"}${off?", план мимо нормы":""}"><span class="wd">${WD[i]}</span><span class="k num">${pDate(isoOfDay(i)).getDate()}</span></button>`}).join("")}</nav>`;
   /* Сегодня: сколько уже съедено из нормы; светлая подложка в полоске — сколько будет по плану к вечеру.
@@ -1467,20 +1483,20 @@ function viewDay(){
   }
   S.slots.forEach((s,si)=>{
     const done=isToday&&S.eaten.done.includes(s.key), dmm=dm&&dmMeal(dIso,s.key);
-    if(dmm){const m=sumItems(dmm.items), rec=dishById(dmm.dish);
+    if(dmm){const m=sumItems(isToday?mealFor(s,d).items:dmm.items), rec=dishById(dmm.dish);
       h+=`<article class="meal${done?" eaten":""}" data-key="meal-${esc(s.key)}">
       <div class="mhead"><div class="t"><div class="mname">${esc(s.name)}</div><button class="dish" data-act="choose" data-s="${si}" data-d="${d}" aria-label="Блюдо: ${esc(dmm.name)}. Заменить">${esc(dmm.name)}<span class="dchev" aria-hidden="true"></span></button></div><div class="mk"><span class="num">${r(m[0])}</span> ккал</div></div>
-      ${dmm.left||rec?`<div class="dm-b">${dmm.left?'<span class="pill ok">из остатков</span>':""}${rec?`<span class="pill neutral">${rec.t} мин</span>`:""}${dmm.cost!=null?`<span class="pill neutral">${MENU.PRICE_TAG(dmm.cost)} ${dmm.cost.toFixed(2)} €</span>`:""}</div>`:""}
-      <ul class="items">${dmm.items.map(it=>{const p=P(it.pid);return `<li><div class="item"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div></li>`}).join("")}
+      ${dmm.ready?`<div class="dm-pl"><span class="pill ok">готово, в холодильнике</span></div>`:""}${!dmm.ready&&(dmm.left||rec)?`<div class="dm-pl">${dmm.left?'<span class="pill ok">из остатков</span>':""}${rec?`<span class="pill neutral">${rec.t} мин</span>`:""}${dmm.cost!=null?`<span class="pill neutral">${MENU.PRICE_TAG(dmm.cost)} ${dmm.cost.toFixed(2)} €</span>`:""}</div>`:""}
+      <ul class="items">${(isToday?mealFor(s,d).items:dmm.items).map(it=>{const p=P(it.pid);return `<li><div class="item"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num${isToday&&fitOn(s.key)?" fitg":""}">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div></li>`}).join("")}
         <li><button class="item add" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button></li></ul>
-      <div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):""):"Съел"}</button>`:""}</div>
+      <div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday&&!done?`<button class="skb" data-act="sk_open" data-k="${s.key}" aria-label="Не по плану: пропустил, съел другое или другую порцию"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button>`:""}${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?(partOf(s.key)===0?"Пропущен":"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):"")):"Съел"}</button>`:""}</div>
     </article>`; return}
-    const vi=vIdx(s,d), v=s.variants[vi], m=sumItems(v.items);
+    const vi=vIdx(s,d), v=s.variants[vi], m=sumItems(isToday?mealFor(s,d).items:v.items);
     h+=`<article class="meal${done?" eaten":""}" data-key="meal-${esc(s.key)}">
       <div class="mhead"><div class="t"><div class="mname">${esc(s.name)}</div><button class="dish" data-act="choose" data-s="${si}" aria-label="${v.items.length?`Блюдо: ${esc(v.name)}. Выбрать другое`:"Выбрать блюдо"}">${v.items.length?esc(v.name):"Выбрать блюдо"}<span class="dchev" aria-hidden="true"></span></button></div><div class="mk"><span class="num">${r(m[0])}</span> ккал</div></div>
-      <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid);return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></button></li>`}).join("")}
+      <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid), fg=isToday&&fitOn(s.key)?mealFor(s,d).items[ii].g:null;return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${fg!=null&&fg!==it.g?`<span class="fitg">${p?amtHtml(p,fg):r(fg)+" г"}</span>`:p?amtHtml(p,it.g):r(it.g)+" г"}</span></button></li>`}).join("")}
         <li class="adds"><button class="item add" data-act="add" data-s="${si}">+ Продукт</button>${v.items.length?`<button class="item add" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button>`:""}</li></ul>
-      ${v.items.length?`<div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):""):"Съел"}</button>`:""}</div>`:""}
+      ${v.items.length?`<div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday&&!done?`<button class="skb" data-act="sk_open" data-k="${s.key}" aria-label="Не по плану: пропустил, съел другое или другую порцию"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button>`:""}${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?(partOf(s.key)===0?"Пропущен":"✓ Съел"+(partOf(s.key)!==1?" "+partTxt(partOf(s.key)):"")):"Съел"}</button>`:""}</div>`:""}
     </article>`;
   });
   h+=dm?`<p class="note tip">Нажмите на название блюда, чтобы заменить его: граммы всего дня пересчитаются под норму.</p>`
@@ -1521,14 +1537,15 @@ function viewProducts(){
 function dbSig(name,items){return (name+" "+items.map(([cid])=>{const p=srcOf(cid); return p?p.name+" "+deOf(p):""}).join(" ")).toLowerCase()}
 function viewDishDB(){
   if(editDish) return viewDishEdit();
-  const ok=d=>dbMeal==="all"||(dbMeal==="m"?(d.m==="l"||d.m==="d"):d.m===dbMeal);
+  const ok=d=>dbMeal==="prep"?!!d.prep:dbMeal==="all"||(dbMeal==="m"?(d.m==="l"||d.m==="d"):d.m===dbMeal);
   const hid=q=>dbQ&&!q.includes(dbQ.trim().toLowerCase())?" hidden":"";
   const card=(act,id,name,m,ingr,pills,q)=>`<button class="opt dcard" data-act="${act}" data-id="${esc(id)}" data-q="${esc(q)}"${hid(q)}><span class="top"><span class="ttl">${esc(name)}</span><span class="dk num"><b>${r(m[0])}</b> ккал</span></span><span class="ing">${esc(ingr)}</span><span class="dfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span><span>${pills}</span></span></button>`;
   const ingOf=items=>items.map(([cid])=>ruOf(srcOf(cid)).split(" (")[0]).join(", ");
   let h=`<header class="toprow"><div><div class="eyebrow">${DISHDB.length+S.dishes.length} блюд</div><h1>Блюда</h1></div><div class="hdr-acts"><button class="hbtn" data-act="dnew" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>
   ${leadHtml("Все блюда в одном месте. Порция подгоняется под вашу норму, когда ставите блюдо в рацион.")}
-  <div class="seg" data-seg="dbmeal">${[["all","Все"],["b","Завтрак"],["m","Обед/ужин"],["s","Перекус"]].map(([k,l])=>`<button data-act="db_meal" data-v="${k}" aria-pressed="${dbMeal===k}">${l}</button>`).join("")}</div>
+  <div class="seg" data-seg="dbmeal">${[["all","Все"],["b","Завтрак"],["m","Обед/ужин"],["s","Перекус"],["prep","Meal prep"]].map(([k,l])=>`<button data-act="db_meal" data-v="${k}" aria-pressed="${dbMeal===k}">${l}</button>`).join("")}</div>
   <div class="field search"><input id="dbQ" type="search" placeholder="Поиск: блюдо или продукт" aria-label="Поиск блюда" autocomplete="off" value="${esc(dbQ)}"></div><div id="dbList">`;
+  if(dbMeal==="prep") return h+viewPrepList(card,ingOf);
   if(S.dishes.length&&dbMeal==="all") h+=`<div class="grp">Мои блюда</div><div class="flist">${S.dishes.map(ds=>{const its=ds.items.map(it=>[it.pid,it.g]); return card("dedit",ds.id,ds.name,sumItems(ds.items),ingOf(its),`<span class="pill neutral">моё</span>`,dbSig(ds.name,its))}).join("")}</div>`;
   const list=DISHDB.filter(ok).filter(dishOk);
   h+=`<div class="grp">${dbMeal==="all"?"База":"Из базы"} · ${list.length}</div><div class="flist">${list.map(d=>card("db_open",d.id,d.name,recMac(d),ingOf(d.items),`<span class="pill neutral">${d.t} мин · ${timeTxt(d.t)}</span>${d.bulk?` <span class="pill neutral">впрок</span>`:""}`,dbSig(d.name,d.items))).join("")}</div>`;
@@ -1536,8 +1553,53 @@ function viewDishDB(){
   <p class="note tip">Калории указаны на базовую порцию. Когда ставите блюдо в рацион, граммы пересчитываются под то, что осталось в дне.</p>`;
   return h;
 }
+/* ---------- Meal prep: домашние версии блюд PrepMyMeal ---------- */
+// Сколько порций можно приготовить из запасов и чего не хватает (специи и мелочи до 8 г не считаем)
+function prepCan(d,n){n=n||1; const ess=d.items.filter(([cid,g])=>isEss(cid,g,d.items));
+  const can=ess.length?Math.floor(Math.min(...ess.map(([cid,g])=>homeOf(cid)/num(g)))+1e-9):0;
+  const miss=ess.map(([cid,g])=>[cid,num(g)*n-homeOf(cid)]).filter(([,x])=>x>0.5);
+  // необязательное, чего дома нет совсем или почти: готовим без него
+  const skip=d.items.filter(([cid,g])=>num(g)>8&&!isEss(cid,g,d.items)&&homeOf(cid)<num(g)*n*0.5).map(([cid])=>cid);
+  return {can:Math.max(0,can),miss,skip}}
+let prepSort="home";
+function viewPrepList(card,ingOf){
+  const stockOn=Object.keys(ST().items).some(id=>stG(id)>0);
+  let list=DISHDB.filter(d=>d.prep).filter(dishOk).map(d=>({d,pc:prepCan(d,1)}));
+  if(prepSort==="home") list.sort((x,y)=>(y.pc.can>0)-(x.pc.can>0)||x.pc.miss.length-y.pc.miss.length||recMac(y.d)[1]-recMac(x.d)[1]);
+  else if(prepSort==="p") list.sort((x,y)=>recMac(y.d)[1]/recMac(y.d)[0]-recMac(x.d)[1]/recMac(x.d)[0]);
+  const fav=S.favRec||[]; list.sort((x,y)=>fav.includes(y.d.id)-fav.includes(x.d.id));
+  const ready=list.filter(x=>x.pc.can>0).length;
+  return `<div class="seg seg-s chf">${[["home",stockOn?"Из запасов":"По запасам"],["p","Больше белка"],["all","Все"]].map(([k,l])=>`<button data-act="prep_sort" data-v="${k}" aria-pressed="${prepSort===k}">${l}</button>`).join("")}</div>
+  <div class="grp">Meal prep · ${list.length}${stockOn?` · из запасов можно сейчас: ${ready}`:""}</div>
+  <div class="flist">${list.map(({d,pc})=>card("db_open",d.id,d.name,recMac(d),ingOf(d.items),
+    (fav.includes(d.id)?'<span class="pill ok">★</span> ':"")+(stockOn?(pc.can>0?`<span class="pill ok">дома на ${pc.can} ${plural(pc.can,["порцию","порции","порций"])}</span>`:`<span class="pill neutral">не хватает ${pc.miss.length}</span>`):`<span class="pill neutral">${d.t} мин</span>`),
+    dbSig(d.name+" "+d.prep.orig,d.items))).join("")}</div></div><div class="empty" id="dbNone" hidden>Ничего не нашлось</div>
+  <p class="note tip">Домашние версии готовых блюд PrepMyMeal: состав и граммы пересчитаны из их этикеток в сырые продукты, шаги — свои. В карточке видно КБЖУ по этикетке и по нашему рецепту. Блюда участвуют в подборе меню и в «Из того, что дома».</p>`}
+let prepN=3;
+function sheetPrep(d){const m=recMac(d), L=d.prep?d.prep.lbl:null, n=prepN, pc=prepCan(d,n), fav=(S.favRec||[]).includes(d.id);
+  const dv=(a,b)=>{const x=Math.round(a-b); return x===0?"":` <small class="${Math.abs(x)>Math.max(5,b*0.15)?"warn":""}">${x>0?"+":""}${x}</small>`};
+  const slots=S.slots.map((sl,si)=>dishFits(d,sl.key)?`<button class="btn block" data-act="db_put" data-id="${esc(d.id)}" data-s="${si}">${esc(sl.name)} · ${r(recMac(recFit(d,si,selDay))[0])} ккал</button>`:"").join("");
+  openSheet(esc(d.name),!L?`<div class="chips">${macChips(m)}</div><div class="note">${DMEAL[d.m]||""} · ${d.t} мин, ${timeTxt(d.t)} · на одну базовую порцию</div>`+sheetPrepBody(d,m,n,pc,fav,slots):`<div class="note">${esc(d.prep.orig)} · порция ${d.prep.portion} г готового блюда</div>
+    <div class="lblcmp"><div><span class="eyebrow">По этикетке</span><b class="num">${L[0]} ккал</b><span class="num">Б ${L[1]} · Ж ${L[2]} · У ${L[3]}</span></div>
+      <div><span class="eyebrow">Наш рецепт</span><b class="num">${r(m[0])} ккал${dv(m[0],L[0])}</b><span class="num">Б ${r(m[1])}${dv(m[1],L[1])} · Ж ${r(m[2])}${dv(m[2],L[2])} · У ${r(m[3])}${dv(m[3],L[3])}</span></div></div>
+    `+sheetPrepBody(d,m,n,pc,fav,slots)+`
+    <a class="lnk" href="${esc(d.prep.url)}" target="_blank" rel="noopener noreferrer">Посмотреть оригинал на prepmymeal.com</a>`)}
+function sheetPrepBody(d,m,n,pc,fav,slots){return `
+    <div class="grid2"><button class="btn" data-act="cook_db" data-id="${esc(d.id)}">Как готовить</button><button class="btn" data-act="prep_fav" data-id="${esc(d.id)}">${fav?"★ В избранном":"☆ В избранное"}</button></div>
+    <div class="grp">Приготовить впрок</div>
+    <div class="seg">${[1,2,3,4,5].map(k=>`<button data-act="prep_n" data-id="${esc(d.id)}" data-v="${k}" aria-pressed="${n===k}">${k} ${plural(k,["порция","порции","порций"])}</button>`).join("")}</div>
+    <div class="list">${d.items.map(([cid,g])=>{const p=srcOf(cid), need=num(g)*n, have=homeOf(cid), ess=isEss(cid,g,d.items), sk=pc.skip.includes(cid), short=ess&&have<need-0.5;
+      const sub=have>0?stockSub(cid,need):null, sp=sub&&P(sub), alt=sp&&(sp.catId||sp.id)!==cid&&grpKey(sub)===grpKey(cid)?ruOf(sp).split(" (")[0]:"";
+      const note=short?`<span class="h warn">дома ${have>0?r(have)+" г":"нет"}</span>`:sk?`<span class="h">нет дома — можно без</span>`:num(g)>8&&have>0?`<span class="h">${alt?"возьмём: "+esc(alt):"есть дома"}</span>`:"";
+      return `<div class="row${sk?" off":""}" style="cursor:default"><span class="w"><span class="n">${p?nameHtml(p):esc(cid)}</span>${note}</span><span class="r num">${p?amtHtml(p,need):r(need)+" г"}</span></div>`}).join("")}</div>
+    ${pc.skip.length&&!pc.miss.length?(()=>{const mm=recMac({items:d.items.filter(([cid])=>!pc.skip.includes(cid))}); return `<div class="note">Без ${esc(pc.skip.map(cid=>ruOf(srcOf(cid)).split(" (")[0].toLowerCase()).join(", "))}: порция ${r(mm[0])} ккал · Б ${r(mm[1])} · Ж ${r(mm[2])} · У ${r(mm[3])}.</div>`})():""}
+    ${d.prep&&d.prep.spices.length?`<div class="note">Специи по вкусу: ${esc(d.prep.spices.join(", "))}.</div>`:""}${d.tip?`<div class="note tip">${esc(d.tip)}</div>`:""}
+    ${pc.miss.length?`<div class="hint warn">Для ${n} ${plural(n,["порции","порций","порций"])} не хватает: ${esc(pc.miss.map(([cid,x])=>ruOf(srcOf(cid)).split(" (")[0].toLowerCase()+" "+r(x)+" г").join(", "))}.</div>
+      <button class="btn block" data-act="prep_shop" data-id="${esc(d.id)}">Добавить недостающее в покупки</button>`:`<div class="hint">${pc.skip.length?"Можно готовить":"Всё есть дома"} на ${n} ${plural(n,["порцию","порции","порций"])}${pc.skip.length?", без того, чего нет":""}.</div>`}
+    <button class="btn primary block" data-act="prep_cooked" data-id="${esc(d.id)}">Приготовил ${n} ${plural(n,["порцию","порции","порций"])} — в холодильник</button>
+    ${slots?`<div class="grp">Поставить в рацион: ${WDF[selDay]}</div>${slots}<div class="note">Граммы подгоняются под то, что осталось в этом дне.</div>`:""}`}
 function sheetDbDish(id){
-  const d=dishById(id); if(!d) return; const m=recMac(d);
+  const d=dishById(id); if(!d) return; return sheetPrep(d); const m=recMac(d);
   const slots=S.slots.map((sl,si)=>dishFits(d,sl.key)?`<button class="btn block" data-act="db_put" data-id="${esc(d.id)}" data-s="${si}">${esc(sl.name)} · ${r(recMac(recFit(d,si,selDay))[0])} ккал</button>`:"").join("");
   openSheet(esc(d.name),`<div class="chips">${macChips(m)}</div>
     <button class="btn block" data-act="cook_db" data-id="${esc(d.id)}">Как готовить</button>
@@ -1553,7 +1615,7 @@ const isoOfDay=d=>isoAdd(isoToday(),(d-todayIdx+7)%7);   // ближайшая �
 const priceOf=id=>{const o=findOwn(id)||P(id), k=ownPrice(o); if(k) return k; const c=CATALOG.find(x=>x.id===id)||(o&&o.catId?CATALOG.find(x=>x.id===o.catId):null); return (c&&c.eur)||(srcOf(id)||{}).eur||0};
 // Поля «цена за упаковку»: id — префикс полей
 function priceFields(p,pre){const g=(p.price&&num(p.price.g))||((packOf(p)||{}).g)||p.pieceG||1000, avg=(()=>{const c=catOf(p); return c&&c.eur?c.eur:0})();
-  return `<div class="grid2"><div class="field"><label for="${pre}Eur">Цена, €</label><input id="${pre}Eur" type="number" inputmode="decimal" step="0.01" value="${p.price?esc(p.price.eur):""}" placeholder="${avg?(avg*g/1000).toFixed(2).replace(".",","):"0,00"}"></div><div class="field"><label for="${pre}EurG">За упаковку, ${unitOf(p)==="ml"?"мл":"г"}</label><input id="${pre}EurG" type="number" inputmode="decimal" value="${esc(g)}"></div></div>
+  return `<div class="grid2"><div class="field"><label for="${pre}Eur">Цена, €</label><input id="${pre}Eur" type="text" inputmode="decimal" autocomplete="off" step="0.01" value="${p.price?esc(p.price.eur):""}" placeholder="${avg?(avg*g/1000).toFixed(2).replace(".",","):"0,00"}"></div><div class="field"><label for="${pre}EurG">За упаковку, ${unitOf(p)==="ml"?"мл":"г"}</label><input id="${pre}EurG" type="text" inputmode="decimal" autocomplete="off" value="${esc(g)}"></div></div>
   <div class="note">${p.price?`Ваша цена: ${(ownPrice(p)).toFixed(2).replace(".",",")} € за кг.`:avg?`Пока считается по средней: ${avg.toFixed(2).replace(".",",")} € за кг. Впишите свою из чека.`:"Впишите цену из чека: по ней посчитается стоимость блюд и покупок."}</div>`}
 function priceRead(p,pre){const e=document.getElementById(pre+"Eur"), g=document.getElementById(pre+"EurG"); if(!e||!g) return; const eur=num(e.value), gg=num(g.value);
   if(e.value.trim()===""){delete p.price; return} if(eur>0&&gg>0) p.price={eur:Math.round(eur*100)/100,g:gg,t:Date.now()}}
@@ -1566,45 +1628,59 @@ function menuOpt(d,iso,extra){
   for(let k=-3;k<=3;k++){ if(!k) continue; const dm=DM(isoAdd(iso,k)); if(!dm) continue;
     dm.meals.forEach(m=>{ if(!m.dish) return; near.push(m.dish); const rec=dishById(m.dish); if(k<0&&rec&&rec.bulk&&-k<rec.bulk) left.push(m.dish)})}
   // сегодня: съеденные приёмы не трогаем, подбираем на остаток нормы
-  const eaten=iso===isoToday()?S.eaten.done:[], ate=S.slots.filter(s=>eaten.includes(s.key)).reduce((a,s)=>add(a,sumItems(mealFor(s,d).items)),Z());
-  let slots=S.slots.map((s,i)=>({key:s.key,share:sh[i]})).filter(x=>x.share>=0.03&&!eaten.includes(x.key));
+  const eaten=iso===isoToday()?S.eaten.done:[], ate=iso===isoToday()?factToday():Z();
+  const rdA=extra&&extra.noReady?{}:(rdAlloc()[iso]||{}), rdM=Object.entries(rdA).map(([k,id])=>rdById(id)).filter(Boolean).reduce((a,b)=>add(a,b.mac),Z());
+  let slots=S.slots.map((s,i)=>({key:s.key,share:sh[i]})).filter(x=>x.share>=0.03&&!eaten.includes(x.key)&&!rdA[x.key]);
   const tot=slots.reduce((a,x)=>a+x.share,0)||1; slots=slots.map(x=>({key:x.key,share:x.share/tot}));
   return Object.assign({slots,
-    T:{kcal:Math.max(300,T.kcal-ate[0]),p:Math.max(0,T.p-ate[1]),f:Math.max(0,T.f-ate[2])}, dishes:allDishes(), fits:dishFits,
+    T:{kcal:Math.max(300,T.kcal-ate[0]-rdM[0]),p:Math.max(0,T.p-ate[1]-rdM[1]),f:Math.max(0,T.f-ate[2]-rdM[2])}, dishes:allDishes(), fits:dishFits,
     ing:id=>srcOf(id), price:priceOf, snap:(id,g)=>{const p=srcOf(id); return p?snapG(p,g):g},
     time:pf.menuTime||"mid", budget:pf.menuBudget||"mid", weekend:d>=5&&pf.menuWkAny!==false,
     recent:near, leftovers:left, dislike:S.dislike||[], noBuy:[...nbSet()],
-    home:id=>{const o=ownId(id); return o?stG(o):0}},extra||{})}
+    home:id=>homeOf(id), maxG:maxGOf, dayMaxG:dayMaxGOf, uniqMain:true, norm:grpKey},extra||{})}
 let dmDraft=null;
-function dmBuild(d,lock){const iso=isoOfDay(d), o=menuOpt(d,iso,{lock:lock||{}}); dmDraft={d,iso,T:o.T,part:o.slots.length<S.slots.length,res:MENU.planDay(o)}; return dmDraft.res}
+function dmBuild(d,lock){const iso=isoOfDay(d), o=menuOpt(d,iso,{lock:lock||{}}); if(dmHome){const y=DM(isoAdd(iso,-1)); o.recent=y?y.meals.map(m=>m.dish):[]; const lk=Object.values(lock||{}); o.dishes=o.dishes.concat(homeDishes()).filter(x=>homeDish(x)||lk.includes(x.id));
+    // приёмы, которые из запасов не собрать, убираем вместе с их долей нормы: иначе остальные раздуются
+    const ok=o.slots.filter(sl=>o.dishes.some(x=>o.fits(x,sl.key))), sh=ok.reduce((a,sl)=>a+sl.share,0);
+    if(ok.length&&ok.length<o.slots.length){o.T=Object.assign({},o.T,{kcal:o.T.kcal*sh,p:o.T.p*sh,f:o.T.f*sh}); o.slots=ok.map(sl=>Object.assign({},sl,{share:sl.share/sh}))}} let res=MENU.planDay(o);
+  if(dmHome&&res&&res.meals.length<o.slots.length){const ok=o.slots.filter(sl=>res.meals.some(m=>m.key===sl.key)), sh=ok.reduce((x,sl)=>x+sl.share,0); if(ok.length&&sh>0){o.T=Object.assign({},o.T,{kcal:o.T.kcal*sh,p:o.T.p*sh,f:o.T.f*sh}); o.slots=ok.map(sl=>Object.assign({},sl,{share:sl.share/sh})); res=MENU.planDay(o)||res}}
+  if(dmHome&&res) res.meals.forEach(ml=>{ml.items=ml.items.filter(([cid,g])=>isEss(cid,g,ml.items)||homeOf(cid)>=num(g)*0.5)});
+  dmDraft={d,iso,T:o.T,part:o.slots.length<S.slots.length,res}; return dmDraft.res}
 // Заменить одно блюдо, остальные оставить; граммы всего дня пересчитываются заново
 function dmRelock(meals,si,dishId){const lock={}; meals.forEach(m=>lock[m.key||m.slot]=m.dish&&m.dish.id||m.dish); if(si!=null) lock[S.slots[si].key]=dishId; return lock}
 function dmStore(iso,res){const old=DM(iso), keep=iso===isoToday()&&old?old.meals.filter(m=>S.eaten.done.includes(m.slot)):[];
   S.dayMenus[iso]={created:Date.now(),cost:res.cost+keep.reduce((a,m)=>a+(m.cost||0),0),
-  meals:keep.concat(res.meals.filter(ml=>!keep.some(k=>k.slot===ml.key)).map(ml=>({slot:ml.key,dish:ml.dish.id,name:ml.dish.name,left:!!ml.left,cost:ml.cost,items:ml.items.map(([cid,g])=>({pid:ensureProd(cid),g}))})))};
+  meals:keep.concat(Object.entries(rdAlloc()[iso]||{}).filter(([k])=>!keep.some(x=>x.slot===k)).map(([k,id])=>{const b=rdById(id); return b?{slot:k,dish:"rd:"+b.id,name:b.name,ready:b.id,cost:0,items:b.items.map(([pid,g])=>({pid,g}))}:null}).filter(Boolean))
+    .concat(res.meals.filter(ml=>!keep.some(k=>k.slot===ml.key)&&!(rdAlloc()[iso]||{})[ml.key]).map(ml=>({slot:ml.key,dish:ml.dish.id,name:ml.dish.name,left:!!ml.left,cost:ml.cost,items:ml.items.map(([cid,g])=>({pid:stockSub(cid,g)||ensureProd(cid),g})).reduce((acc,it)=>{const x=acc.find(y=>y.pid===it.pid); if(x) x.g+=it.g; else acc.push(it); return acc},[])})))}; // одинаковые после замены (брокколи и фасоль → овощная смесь) складываем
+  S.dayMenus[iso].meals.sort((a,b)=>S.slots.findIndex(x=>x.key===a.slot)-S.slots.findIndex(x=>x.key===b.slot));
   // старые меню (прошлые дни) не копим дольше двух недель
   Object.keys(S.dayMenus).forEach(k=>{if(k<isoAdd(isoToday(),-14)) delete S.dayMenus[k]})}
-const relaxTxt=rel=>{const u=[...new Set(Object.values(rel||{}).flat())]; return u.map(k=>k==="budget"?"по цене":"по времени").join(" и ")};
+const relaxTxt=rel=>{const u=[...new Set(Object.values(rel||{}).flat())]; return u.filter(k=>k!=="recent").map(k=>k==="budget"?"по цене":"по времени").join(" и ")};
 function dmMealCard(ml,mi,acts){
   const sl=S.slots.find(s=>s.key===ml.key), d=ml.dish, ingr=ml.items.map(([cid,g])=>{const p=srcOf(cid); return p?`${ruOf(p).split(" (")[0]} ${amtLine(p,g)}`:""}).filter(Boolean).join(" · ");
   const badges=[ml.left?`<span class="pill ok">из остатков</span>`:"", ml.home?`<span class="pill neutral">всё есть дома</span>`:""].join("");
   return `<section class="card dmm"><div class="eyebrow">${esc(sl?sl.name:ml.key)}</div>
     <div class="dm-t"><span class="ttl">${esc(d.name)}</span><span class="num">${r(ml.mac[0])} ккал</span></div>
     <div class="dm-s num">Белок ${r(ml.mac[1])} г · ${d.t} мин, ${timeTxt(d.t)} · ${ml.tag} ≈ ${ml.cost.toFixed(2)} €</div>
-    ${badges?`<div class="dm-b">${badges}</div>`:""}<div class="ing">${esc(ingr)}</div>
+    ${badges?`<div class="dm-pl">${badges}</div>`:""}<div class="ing">${esc(ingr)}</div>
     <div class="dm-a">${acts}</div></section>`}
 function sheetDmDraft(){const x=dmDraft; if(!x) return;
   const res=x.res, T=dayTarget(x.d);
-  if(!res){openSheet("Меню на день",`<div class="note">Не нашлось подходящих блюд. Ослабьте фильтры в «Профиль → Питание» или уберите что-то из «Не нравится».</div>`); return}
+  const hs=Object.keys(ST().items).some(id=>stG(id)>0)?`<div class="seg" data-seg="dmhome"><button data-act="dm_home" data-v="0" aria-pressed="${!dmHome}">Все блюда</button><button data-act="dm_home" data-v="1" aria-pressed="${dmHome}">Из того, что дома</button></div>`:"";
+  if(!res){openSheet("Меню на день",`${hs}<div class="note">${dmHome?"Из того, что сейчас дома, подходящих блюд не нашлось. Выберите «Все блюда» или пополните «Дома».":"Не нашлось подходящих блюд. Ослабьте фильтры в «Профиль → Питание» или уберите что-то из «Не нравится»."}</div>`); return}
+  const miss=dmHome?S.slots.filter(sl=>!(x.iso===isoToday()&&S.eaten.done.includes(sl.key))&&!res.meals.some(m=>m.key===sl.key)).map(sl=>sl.name):[];
   const rel=relaxTxt(res.relaxed);
   const cards=res.meals.map((ml,mi)=>dmMealCard(ml,mi,`<button class="lnk" data-act="dm_rep" data-i="${mi}">Заменить</button><button class="lnk" data-act="dm_no" data-i="${mi}">Не нравится</button><button class="lnk" data-act="dm_cook" data-i="${mi}">Как готовить</button>`)).join("");
-  openSheet(`Меню: ${WDF[x.d]}, ${dateTxt(x.iso)}`,`<div class="chips">${macChips(res.tot)}<span class="chip num">${res.cost.toFixed(2)} € за день</span></div>
+  openSheet(`Меню: ${WDF[x.d]}, ${dateTxt(x.iso)}`,`${hs}${miss.length?`<div class="hint warn">Из запасов не собрать: ${esc(miss.join(", "))}. Эти приёмы останутся как в рационе.</div>`:""}<div class="chips">${macChips(res.tot)}<span class="chip num">${res.cost.toFixed(2)} € за день</span></div>
     <div class="note">${x.part?`На оставшиеся приёмы: ${r(x.T.kcal)} ккал, белок от ${r(x.T.p)} г.`:`Норма ${r(T.kcal)} ккал, белок от ${r(T.p)} г.`} ${res.ok?"Меню в неё попадает.":"Точно попасть не вышло, проверьте граммы."}</div>
     ${rel?`<div class="hint">Подходящих блюд было мало, поэтому фильтр ослаблен ${rel}.</div>`:""}
     ${cards}
     <div class="grid2"><button class="btn" data-act="dm_again">Другой вариант</button><button class="btn primary" data-act="dm_ok">Принять</button></div>
     <div class="note">«Принять» заменит обычный рацион только на ${dateTxt(x.iso)}. Продукты попадут в «Покупки», сначала берутся те, что уже есть дома.</div>`)}
 // Меню на дату снова в виде результата подбора: чтобы заменить блюдо и пересчитать граммы
+// блюдо, собранное из запасов (id «hs:…»), берём прямо из меню дня: в базе его нет
+let chMsg="";
+function dmHsDishes(iso){const dm=DM(iso); if(!dm) return []; return dm.meals.filter(m=>String(m.dish).startsWith("hs:")).map(m=>({id:m.dish,home:true,m:{breakfast:"b",lunch:"l",dinner:"d",snack:"s",late:"s"}[m.slot]||"l",t:20,name:m.name,items:m.items.map(it=>[it.pid,num(it.g)])}))}
 function dmAsLock(iso){const dm=DM(iso); return dm?Object.fromEntries(dm.meals.filter(m=>m.dish).map(m=>[m.slot,m.dish])):{}}
 
 /* ---------- Как готовить ---------- */
@@ -1657,7 +1733,7 @@ function viewDishEdit(){
     <div class="field"><label>Когда его есть</label><div class="seg" data-seg="dbmeal">${[["any","Любой"],["b","Завтрак"],["l","Обед/ужин"],["s","Перекус"]].map(([k,l])=>`<button data-act="dmeal" data-v="${k}" aria-pressed="${(ds.m||"any")===k}">${l}</button>`).join("")}</div></div>
     <div class="field"><label for="dTime">Готовить, минут</label><input id="dTime" type="number" inputmode="numeric" value="${esc(ds.t||20)}"></div>
     <span class="flabel">Состав на одну порцию (сырой или сухой вес)</span>
-    <div class="list">${ds.items.map((it,i)=>{const p=P(it.pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?esc(p.name):"Удалённый продукт"}</span><span class="h">${p?`${p.kcal} ккал · Б ${p.p} Ж ${p.f} У ${p.c} на 100 г`:""}</span></span><span class="ingr"><input class="dg" data-i="${i}" type="number" inputmode="decimal" value="${r(it.g)}" aria-label="Граммы"> г<button class="x" data-act="ddeli" data-i="${i}" aria-label="Убрать">✕</button></span></div>`}).join("")||`<div class="empty">Добавьте продукты</div>`}</div>
+    <div class="list">${ds.items.map((it,i)=>{const p=P(it.pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?esc(p.name):"Удалённый продукт"}</span><span class="h">${p?`${p.kcal} ккал · Б ${p.p} Ж ${p.f} У ${p.c} на 100 г`:""}</span></span><span class="ingr"><input class="dg" data-i="${i}" type="text" inputmode="decimal" autocomplete="off" value="${r(it.g)}" aria-label="Граммы"> г<button class="x" data-act="ddeli" data-i="${i}" aria-label="Убрать">✕</button></span></div>`}).join("")||`<div class="empty">Добавьте продукты</div>`}</div>
     <button class="btn block" data-act="daddi">+ Ингредиент</button>
     <div class="note tip">Нужного продукта нет? В окне выбора есть «+ Новый продукт», туда вписываете КБЖУ с упаковки.</div>
   </section>
@@ -1731,8 +1807,28 @@ function placeDish(ds,si,items,d,allWeek){
 /* ---------- Выбор блюда для приёма ---------- */
 let chQ="", chT="any", chB="any", chH=false;
 // Сколько продукта дома (по id справочника или своему id); чего не хватает для блюда (специи и масло до 15 г не считаются)
-const homeOf=cid=>{const o=findOwn(cid)||P(cid); return o&&stHas(o.id)?stG(o.id):0};
-const homeMiss=items=>items.filter(([cid,g])=>num(g)>15&&homeOf(cid)<num(g)*0.9);
+/* Взаимозаменяемые продукты: рецепт просит «рис жасмин», а дома басмати — это тот же рис.
+   Овощи заменяют друг друга все: в блюде вместо брокколи пойдёт любая овощная смесь. */
+const SWAP=[["rice","c_basmati"],["penne","c_spaghetti","c_protpasta"],["chicken","c_turkey"],["c_beef5","c_turkeymince"],["c_beef","c_beefstrips"],
+  ["c_quark","c_skyr"],["bread","c_wholebread"],["c_tomcan","c_passata"],["c_grated","c_cheese_light"]],
+  VEGS=["veg","c_broccoli","c_greenbeans","c_zucchini","c_pepper","c_cauli","c_spinach","c_carrot","c_mush","c_cabbage","c_peas","c_asparagus","c_eggplant","c_pumpkin"];
+const GROUP_OF={}; SWAP.forEach(g=>g.forEach(id=>GROUP_OF[id]="g:"+g[0])); VEGS.forEach(id=>GROUP_OF[id]="g:veg");
+function grpKey(id){const p=P(id); const b=p&&p.catId?p.catId:id; return GROUP_OF[b]||b}
+// сколько дома этого продукта или его замен
+const homeOf=cid=>{const k=grpKey(cid); let t=0; for(const id in ST().items){if(P(id)&&grpKey(id)===k) t+=stG(id)} return t};
+// какой продукт взять вместо cid: тот же, если его хватает; иначе замену, которой дома больше всего; иначе свой продукт той же группы
+function stockSub(cid,need){const k=grpKey(cid), own=findOwn(cid), ex=own&&stHas(own.id)?stG(own.id):0; if(own&&ex>=(need||1)*0.9) return own.id;
+  let best=null,bg=0; for(const id in ST().items){if(P(id)&&grpKey(id)===k){const g=stG(id); if(g>bg){bg=g; best=id}}} if(best&&bg>ex) return best;
+  if(own) return own.id; const o=GROUP_OF[cid]&&k!=="g:veg"?S.products.find(p=>grpKey(p.id)===k):null; return o?o.id:null}
+// списать из запасов с учётом замен: сначала сам продукт, потом замены, где больше
+function stTakeGroup(pid,g,why){const k=grpKey(pid), first=ownId(pid), out=[]; let left=num(g); if(!(left>0)) return out;
+  const ids=Object.keys(ST().items).filter(id=>P(id)&&grpKey(id)===k&&stG(id)>0).sort((a,b)=>(b===first)-(a===first)||stG(b)-stG(a));
+  for(const id of ids){if(left<=0.5) break; const t=stTake(id,left,why); if(t>0){out.push([id,t]); left-=t}} return out}
+// обязательный ли продукт в блюде: основа (мясо, рыба, яйца, творог) и гарнир. Овощи, соусы, сыр, масло — можно без них
+function isEss(cid,g,items){g=num(g); if(g<=15) return false; const r=homeRole(cid); if(r==="veg"||r==="oil"||r==="fruit") return false;
+  if(["meat","egg","carb","bread","oats","dairy","ham"].includes(r)) return true;
+  const kc=(id,gg)=>{const p=srcOf(id); return p?p.kcal*num(gg)/100:0}, tot=(items||[]).reduce((a,[id,gg])=>a+kc(id,gg),0)||1; return kc(cid,g)>=tot*0.2}
+const homeMiss=items=>items.filter(([cid,g])=>isEss(cid,g,items)&&homeOf(cid)<num(g)*0.9);
 const expSoon=items=>items.some(([cid])=>{const o=findOwn(cid)||P(cid), it=o&&ST().items[o.id]; if(!it||!it.exp||!(stG(o.id)>0)) return false; const d=daysLeft(it.exp); return d!=null&&d>=0&&d<=2});
 function sheetChoose(){
   const s=S.slots[ctx.s], d=selDay, T=dayTarget(selDay), cur=vIdx(s,d);
@@ -1749,12 +1845,13 @@ function sheetChoose(){
   const curDish=draft?dmDraft.res.meals[ctx.draft].dish.id:menu?dmMeal(iso,s.key).dish:null;
   const mine=menu?"":s.variants.map((v,i)=>card("choosev",`data-v="${i}"`,v.name,sumItems(v.items),ingrOf(v.items.map(it=>[P(it.pid),it.g])),"","",i===cur)).join("");
   const dislike=S.dislike||[];
-  const recsAll=recipesFor(s.key).filter(rec=>rec.id!==curDish&&!dislike.includes(rec.id)&&(menu||!s.variants.some(v=>v.recipe===rec.id)))
+  const dmH=!draft&&menu&&DM(iso)&&DM(iso).home, wl=dmH?wkLeft(iso,s.key):null;
+  const recsAll=recipesFor(s.key).concat(dmH?homeDishes().filter(x=>dishFits(x,s.key)):[]).filter(rec=>rec.id!==curDish&&!dislike.includes(rec.id)&&(menu||!s.variants.some(v=>v.recipe===rec.id)))
     .map(rec=>{let f; if(menu){const m0=recMac(rec)[0]||1, k=Math.min(2.2,Math.max(0.45,T.kcal*share/m0)); f={k,items:roundPortion(rec.items.map(([cid,g])=>[cid,g*k]),m0*k)}} else f=recFit(rec,ctx.s,d);
-      return {rec,f,cost:MENU.dishCost(f.items,price),miss:homeMiss(f.items),exp:expSoon(f.items)}});
+      return {rec,f,cost:MENU.dishCost(f.items,price),miss:wl?f.items.filter(([cid,g])=>num(g)>15&&(wl[vkOf(ownId(cid)||cid)]||0)<num(g)*0.9):homeMiss(f.items),exp:expSoon(f.items)}});
   const stockOn=Object.keys(ST().items).some(id=>stG(id)>0);
   const recsF=recsAll.filter(x=>(x.rec.own||tOk(x.rec)&&bOk(x.cost))&&(!chH||x.miss.length<=1)).sort((x,y)=>(stockOn?Math.min(2,x.miss.length)-Math.min(2,y.miss.length)||(!!y.exp-!!x.exp):0)||(!!y.rec.own-!!x.rec.own)||Math.abs(1-x.f.k)-Math.abs(1-y.f.k));
-  const recs=recsF.map(({rec,f,cost,miss,exp})=>card("chooser",`data-r="${rec.id}" data-q="${esc((rec.name+" "+f.items.map(([cid])=>{const p=srcOf(cid); return p?ruOf(p)+" "+(deOf(p)||""):""}).join(" ")).toLowerCase())}"`,rec.name,recMac(f),ingrOf(f.items.map(([cid,g])=>[srcOf(cid),g])),(stockOn&&!miss.length?"✓ Всё есть дома · ":"")+(exp?"срок скоро · ":"")+(rec.own?"Моё блюдо · ":"")+(rec.t?rec.t+" мин, "+timeTxt(rec.t):"")+" · "+MENU.PRICE_TAG(cost)+" ≈ "+cost.toFixed(2)+" €"+(rec.bulk?" · впрок на "+rec.bulk+" дн.":""),stockOn&&miss.length?miss.map(([cid])=>{const p=srcOf(cid); return p?ruOf(p).split(" (")[0]:cid}).join(", "):"",false)).join("");
+  const recs=recsF.map(({rec,f,cost,miss,exp})=>card("chooser",`data-r="${rec.id}" data-q="${esc((rec.name+" "+f.items.map(([cid])=>{const p=srcOf(cid); return p?ruOf(p)+" "+(deOf(p)||""):""}).join(" ")).toLowerCase())}"`,rec.name,recMac(f),ingrOf(f.items.map(([cid,g])=>[srcOf(cid),g])),(stockOn&&!miss.length?(wl?"✓ Хватит запасов на неделю · ":"✓ Всё есть дома · "):"")+(exp?"срок скоро · ":"")+(rec.own?"Моё блюдо · ":"")+(rec.t?rec.t+" мин, "+timeTxt(rec.t):"")+" · "+MENU.PRICE_TAG(cost)+" ≈ "+cost.toFixed(2)+" €"+(rec.bulk?" · впрок на "+rec.bulk+" дн.":""),stockOn&&miss.length?miss.map(([cid])=>{const p=srcOf(cid); return p?ruOf(p).split(" (")[0]:cid}).join(", "):"",false)).join("");
   const sg=(k,cur_,opts)=>`<div class="seg chf">${opts.map(([v,l])=>`<button data-act="chf" data-k="${k}" data-v="${v}" aria-pressed="${cur_===v}">${l}</button>`).join("")}</div>`;
   const filt=`<div class="grp">${S.dishes.length?"Мои блюда и база":"Из базы блюд"} · ${recsF.length} из ${recsAll.length}${menu?" · граммы дня пересчитаются":" · порция под ваш день"}</div>
     <div class="field search"><input id="chQ" type="search" placeholder="Поиск: блюдо или продукт" aria-label="Поиск блюда" value="${esc(chQ)}" autocomplete="off"></div>
@@ -1801,7 +1898,7 @@ const G_ICON={
 function viewGoal(){
   const p=S.profile, ids=Object.keys(ROOT.accounts), T=targets(), accName=ROOT.accounts[ROOT.active].name;
   const seg=(key,opts)=>`<div class="seg" data-seg="g_${key}">${opts.map(([v,l])=>`<button data-act="seg" data-k="${key}" data-v="${v}" aria-pressed="${String(p[key])===String(v)}">${l}</button>`).join("")}</div>`;
-  const f=(id,lbl,val,step="1",ph="")=>`<div class="field"><label for="g_${id}">${lbl}</label><input id="g_${id}" data-pf="${id}" type="number" inputmode="decimal" step="${step}" value="${esc(val)}" placeholder="${ph}"></div>`;
+  const f=(id,lbl,val,step="1",ph="")=>`<div class="field"><label for="g_${id}">${lbl}</label><input id="g_${id}" data-pf="${id}" type="text" inputmode="decimal" autocomplete="off" step="${step}" value="${esc(val)}" placeholder="${ph}"></div>`;
   const head=(t,eb)=>`<header class="toprow"><div><div class="eyebrow">${eb||esc(accName)}</div><h1>${t}</h1></div></header>`;
   const weekly=(T.tdee-T.kcal)*7/7700, resLine=`<div class="note">Норма <b class="num">${r(T.kcal)}</b> ккал, ${weekly>=0?"минус":"плюс"} <b class="num">${(Math.round(Math.abs(weekly)*100)/100+"").replace(".",",")}</b> кг в неделю.</div>`;
   if(gPage==="goal") return head("Цель")+`<section class="card">${seg("goal",[["cut","Сушка"],["maintain","Поддержание"],["bulk","Набор"]])}
@@ -1926,6 +2023,7 @@ function bkAsk(text){
 
 /* ---------- Нижние шторки ---------- */
 function openSheet(title,body){
+  if(qrInst||scanOn) stopScan();
   document.getElementById("sheetBody").innerHTML=`<div class="grab" aria-hidden="true"></div><div class="shead"><h2 id="sheetTitle" tabindex="-1">${title}</h2><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>${body}`;
   const w=document.getElementById("sheet"); if(w.hidden){const f=document.activeElement; openSheet.ret=f&&f!==document.body&&!w.contains(f)?f:null}
   clearTimeout(closeSheet.t); w.classList.remove("closing"); w.hidden=false; document.body.style.overflow="hidden";
@@ -1946,7 +2044,7 @@ function editVariant(){ctx.onlyDay=(ctx.scope||"day")!=="all"; return ownVariant
 function sheetItem(){ ctx.sheet="item";
   const it=curVariant().items[ctx.i], p=P(it.pid), m=mac(it);
   openSheet(p?esc(p.name):"Продукт",`
-    <div class="stepper"><button class="btn" data-act="gstep" data-d="-5" aria-label="Минус 5 грамм">−5</button><div class="field"><input id="gIn" type="number" inputmode="decimal" value="${r(it.g)}" aria-label="Граммы"></div><button class="btn" data-act="gstep" data-d="5" aria-label="Плюс 5 грамм">+5</button></div>
+    <div class="stepper"><button class="btn" data-act="gstep" data-d="-5" aria-label="Минус 5 грамм">−5</button><div class="field"><input id="gIn" type="text" inputmode="decimal" autocomplete="off" value="${r(it.g)}" aria-label="Граммы"></div><button class="btn" data-act="gstep" data-d="5" aria-label="Плюс 5 грамм">+5</button></div>
     <div class="chips" id="itemMac">${macChips(m)}</div>
     ${affectedNote()}
     <button class="btn primary block" data-act="gsave">Сохранить граммы</button>
@@ -1997,7 +2095,7 @@ function sheetOptions(pid){ ctx.sheet="opts";
   const none = ctx.mode==="add"&&!uniq.length ? `<div class="hint warn">В этот день калорий до цели уже не осталось. Лучше <b>заменить</b> что-то похожее: нажмите на продукт в приёме и выберите «Заменить». Или впишите граммы вручную ниже.</div>` : "";
   openSheet(esc(np.name),`
     ${none}${uniq.map(card).join("")}
-    <div class="field"><label for="cG">Свои граммы</label><input id="cG" type="number" inputmode="decimal" placeholder="например, 150"></div>
+    <div class="field"><label for="cG">Свои граммы</label><input id="cG" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 150"></div>
     <div id="cRes" class="res note"></div>
     <button class="btn primary block" data-act="applyc">Поставить</button>
     ${affectedNote()}
@@ -2019,13 +2117,13 @@ function sheetProduct(id){
     <div class="field"><label for="pfName">Название</label><input id="pfName" value="${esc(p.name)}" placeholder="например, Пельмени куриные"></div>
     <span class="flabel">На 100 г, с упаковки</span>
     <div class="grid4">
-      <div class="field"><label for="pfK">Ккал</label><input id="pfK" type="number" inputmode="decimal" value="${esc(p.kcal)}"></div>
-      <div class="field"><label for="pfP">Белки</label><input id="pfP" type="number" inputmode="decimal" value="${esc(p.p)}"></div>
-      <div class="field"><label for="pfF">Жиры</label><input id="pfF" type="number" inputmode="decimal" value="${esc(p.f)}"></div>
-      <div class="field"><label for="pfC">Углев.</label><input id="pfC" type="number" inputmode="decimal" value="${esc(p.c)}"></div>
+      <div class="field"><label for="pfK">Ккал</label><input id="pfK" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.kcal)}"></div>
+      <div class="field"><label for="pfP">Белки</label><input id="pfP" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.p)}"></div>
+      <div class="field"><label for="pfF">Жиры</label><input id="pfF" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.f)}"></div>
+      <div class="field"><label for="pfC">Углев.</label><input id="pfC" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.c)}"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="pfPg">Вес 1 шт/пачки, г</label><input id="pfPg" type="number" inputmode="decimal" value="${esc(p.pieceG||"")}" placeholder="необязательно"></div>
+      <div class="field"><label for="pfPg">Вес 1 шт/пачки, г</label><input id="pfPg" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.pieceG||"")}" placeholder="необязательно"></div>
       <div class="field"><label for="pfPn">Как называть</label><input id="pfPn" value="${esc(p.pieceName||"")}" placeholder="шт, пачка…"></div>
     </div>
     <span class="flabel">Цена</span>${priceFields(p,"pf")}
@@ -2090,7 +2188,7 @@ function sheetDayAdd(){
   const p=P(ctx.pend.pid);
   openSheet(esc(p.name),`
     <span class="flabel">Сколько хотите съесть</span>
-    <div class="stepper"><button class="btn" data-act="dastep" data-d="-10" aria-label="Минус 10 грамм">−10</button><div class="field"><input id="daG" type="number" inputmode="decimal" value="${r(ctx.pend.g)}" aria-label="Граммы"></div><button class="btn" data-act="dastep" data-d="10" aria-label="Плюс 10 грамм">+10</button></div>
+    <div class="stepper"><button class="btn" data-act="dastep" data-d="-10" aria-label="Минус 10 грамм">−10</button><div class="field"><input id="daG" type="text" inputmode="decimal" autocomplete="off" value="${r(ctx.pend.g)}" aria-label="Граммы"></div><button class="btn" data-act="dastep" data-d="10" aria-label="Плюс 10 грамм">+10</button></div>
     <span class="flabel">В какой приём</span>
     <div class="vchips" style="padding:0">${S.slots.map((s,i)=>`<button class="vchip" data-act="dslot" data-i="${i}" aria-pressed="${i===ctx.pend.si}">${esc(s.name)}</button>`).join("")}</div>
     <div class="seg"><button data-act="daonly" data-v="1" aria-pressed="${!!ctx.onlyDay}">Только ${WDF[selDay]}</button><button data-act="daonly" data-v="0" aria-pressed="${!ctx.onlyDay}">Во всех таких днях</button></div>
@@ -2401,7 +2499,7 @@ function viewActive(a){
       ${e.last||e.sug?`<div class="exhint">${e.last?`<span class="last">${esc(e.last)}</span>`:""}${e.sug?`<span class="sug${e.up?" up":""}">${e.up?"↑ ":""}${esc(e.sug)}</span>`:""}</div>`:""}
       ${(()=>{const R=recs[exKey(e.name)], mx=Math.max(0,...e.sets.filter(x=>x.done).map(x=>num(x.w))); return R&&mx>R.w?`<div class="exhint"><span class="pill ok">Новый рекорд: ${fmtW(mx)} кг, было ${fmtW(R.w)}</span></div>`:""})()}
       <div class="sethead"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span></span></div>
-      ${e.sets.map((st,si)=>`<div class="setrow${st.done?" done":""}"><span class="no">${si+1}</span><input data-tw="w" data-e="${ei}" data-s="${si}" type="number" inputmode="decimal" step="0.5" value="${esc(st.w)}" placeholder="${esc(st.pw||"кг")}" aria-label="Вес, подход ${si+1}"><input data-tw="reps" data-e="${ei}" data-s="${si}" type="number" inputmode="numeric" value="${esc(st.reps)}" placeholder="${esc(st.pr||"")}" aria-label="Повторы, подход ${si+1}"><button class="chk" data-act="t_done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Подход ${si+1} выполнен">✓</button></div>`).join("")}
+      ${e.sets.map((st,si)=>`<div class="setrow${st.done?" done":""}"><span class="no">${si+1}</span><input data-tw="w" data-e="${ei}" data-s="${si}" type="text" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${esc(st.pw||"кг")}" aria-label="Вес, подход ${si+1}"><input data-tw="reps" data-e="${ei}" data-s="${si}" type="number" inputmode="numeric" value="${esc(st.reps)}" placeholder="${esc(st.pr||"")}" aria-label="Повторы, подход ${si+1}"><button class="chk" data-act="t_done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Подход ${si+1} выполнен">✓</button></div>`).join("")}
       <div class="exfoot"><button class="item add" data-act="t_addset" data-e="${ei}">Добавить подход</button></div>
     </article>`;
   });
@@ -2503,7 +2601,7 @@ function finishSummary(s,prs){
   openSheet("Тренировка завершена",`<div class="stats"><div class="stat hl"><div class="l">Время</div><div class="v num">${fmtDur(s.end-s.start)}</div></div><div class="stat"><div class="l">Подходов</div><div class="v num">${sessSets(s)}</div></div>
     <div class="stat"><div class="l">Объём</div><div class="v num">${Math.round(sessVolume(s))} кг</div></div><div class="stat"><div class="l">Упражнений</div><div class="v num">${s.ex.length}</div></div></div>
     ${prs.length?`<div class="grp">Новые рекорды</div><div class="list">${prs.map(p=>`<div class="row" style="cursor:default"><span class="w"><span class="n">${esc(p.name)}</span><span class="h">${fmtW(p.w)} кг × ${p.reps}</span></span><span class="pill ok">рекорд</span></div>`).join("")}</div>`:`<div class="note">Результаты сохранены. В следующий раз приложение подскажет, где добавить вес.</div>`}
-    <div id="fsWBox"><div class="coderow"><div class="field"><label for="fsW">Взвесились? Вес, кг</label><input id="fsW" type="number" inputmode="decimal" step="0.1" placeholder="${fmtW(S.profile.weight)}"></div><button class="btn" data-act="w_quick">Записать</button></div></div>
+    <div id="fsWBox"><div class="coderow"><div class="field"><label for="fsW">Взвесились? Вес, кг</label><input id="fsW" type="text" inputmode="decimal" autocomplete="off" step="0.1" placeholder="${fmtW(S.profile.weight)}"></div><button class="btn" data-act="w_quick">Записать</button></div></div>
     <button class="btn primary block" data-act="close">Готово</button>`);
 }
 
@@ -2693,9 +2791,9 @@ function sheetEntry(id){
     <div class="ph-grid">${POSES.map(([k,l])=>`<label class="ph pick" for="ph_${k}" id="slot_${k}">${ctx.bPhotos[k]?`<img data-pid="${ctx.bPhotos[k]}" alt="">`:`<span class="ph-plus">+</span>`}<span class="ph-l">${l}</span></label><input type="file" id="ph_${k}" data-pose="${k}" accept="image/*" hidden>`).join("")}</div>
     <div class="note tip">Нажмите на ячейку, чтобы сделать снимок или выбрать из галереи. Фото уменьшаются для экономии места.</div>
     <div class="grid2">
-      <div class="field"><label for="bW">Вес, кг</label><input id="bW" type="number" inputmode="decimal" step="0.1" value="${esc(e?e.weight:(S.profile.weight||""))}"></div>
-      <div class="field"><label for="bWaist">Талия, см</label><input id="bWaist" type="number" inputmode="decimal" step="0.5" value="${esc(e?e.waist||"":"")}" placeholder="${last&&num(last.waist)?"было "+fmtW(last.waist):"на уровне пупка"}"></div>
-      <div class="field"><label for="bBf">Жир, % (если знаете)</label><input id="bBf" type="number" inputmode="decimal" step="0.5" value="${esc(e?e.bf||"":"")}"></div>
+      <div class="field"><label for="bW">Вес, кг</label><input id="bW" type="text" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(e?e.weight:(S.profile.weight||""))}"></div>
+      <div class="field"><label for="bWaist">Талия, см</label><input id="bWaist" type="text" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(e?e.waist||"":"")}" placeholder="${last&&num(last.waist)?"было "+fmtW(last.waist):"на уровне пупка"}"></div>
+      <div class="field"><label for="bBf">Жир, % (если знаете)</label><input id="bBf" type="text" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(e?e.bf||"":"")}"></div>
     </div>
     <div class="field"><label for="bNote">Заметка</label><textarea id="bNote" rows="2" placeholder="самочувствие, сон, что поменялось">${esc(e?e.note||"":"")}</textarea></div>
     <div id="bMsg" class="note"></div>
@@ -2754,7 +2852,7 @@ const buyLine=b=>b?b.main+(b.sub?" "+b.sub:""):"";
 const buyHtml=b=>b?`<span class="amt">${esc(b.main)}${b.sub?`<small>${esc(b.sub)}</small>`:""}</span>`:"";
 const curWeekIso=()=>isoOf(new Date(weekStart()));
 // Стандартный список: по базовой неделе рациона (правки отдельных дней его не меняют)
-function shopNeed(){const need={}; for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=wdOf(iso); S.slots.forEach(s=>{const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=dmMeal(iso,s.key)||s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})});} const nb=nbSet(); Object.keys(need).forEach(id=>{if(nb.has(id)) delete need[id]}); return need}
+function shopNeed(){const need={}; for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=wdOf(iso); S.slots.forEach(s=>{const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=dmMeal(iso,s.key)||s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})});} const nb=nbSet(); Object.keys(need).forEach(id=>{if(nb.has(id)) delete need[id]}); return need}
 function shopState(id,need){
   need=(need||0)+stMin(id); const p=P(id), sh=SH(), have=stG(id), left=need-have;
   if(sh.bought[id]) return {cls:"ok",txt:"куплено",left:0,bought:true};
@@ -2763,7 +2861,7 @@ function shopState(id,need){
   return {cls:have>0?"warn":"neutral",txt:"купить "+t,left,short:t,bp};
 }
 function qtyHtml(p,val,attr,lbl){
-  return `<div class="qty"><button class="mini" data-act="sh_step" ${attr} data-d="-1" aria-label="Меньше">−</button><input class="shq" ${attr.replace(/data-(\w+)=/g,"data-q$1=")} type="number" inputmode="decimal" value="${val}" placeholder="0" aria-label="${esc(lbl)}">${p.pieceG?`<button class="ub" data-act="sh_unit" data-pid="${esc(p.id)}" aria-label="Сменить единицы">${esc(unitLbl(p))}</button>`:`<span class="u">${esc(unitLbl(p))}</span>`}<button class="mini" data-act="sh_step" ${attr} data-d="1" aria-label="Больше">+</button></div>`;
+  return `<div class="qty"><button class="mini" data-act="sh_step" ${attr} data-d="-1" aria-label="Меньше">−</button><input class="shq" ${attr.replace(/data-(\w+)=/g,"data-q$1=")} type="text" inputmode="decimal" autocomplete="off" value="${val}" placeholder="0" aria-label="${esc(lbl)}">${p.pieceG?`<button class="ub" data-act="sh_unit" data-pid="${esc(p.id)}" aria-label="Сменить единицы">${esc(unitLbl(p))}</button>`:`<span class="u">${esc(unitLbl(p))}</span>`}<button class="mini" data-act="sh_step" ${attr} data-d="1" aria-label="Больше">+</button></div>`;
 }
 function viewShop(){
   const sh=SH(), wk=curWeekIso(); if(!sh.week){sh.week=wk}
@@ -2815,7 +2913,7 @@ function sheetShopX(xid){
   ctx={shX:xid};
 }
 function shxAmount(pid){const p=P(pid); ctx={mode:"shopx",pid};
-  openSheet(esc(p.name),`<div class="field"><label for="shxV">Сколько купить${p.pieceG?" ("+esc(unitLbl(p))+")":", г"}</label><input id="shxV" type="number" inputmode="decimal" value="${unitOf(p)==="pc"?1:Math.max(100,r(p.pieceG||0))}"></div><button class="btn primary block" data-act="shx_addok">Добавить в список</button>`);
+  openSheet(esc(p.name),`<div class="field"><label for="shxV">Сколько купить${p.pieceG?" ("+esc(unitLbl(p))+")":", г"}</label><input id="shxV" type="text" inputmode="decimal" autocomplete="off" value="${unitOf(p)==="pc"?1:Math.max(100,r(p.pieceG||0))}"></div><button class="btn primary block" data-act="shx_addok">Добавить в список</button>`);
   setTimeout(()=>{const i=document.getElementById("shxV"); if(i){i.focus(); i.select()}},50)}
 function shxPush(pid,g,src){const sh=SH(); const ex=sh.extra.find(x=>x.pid===pid&&(x.src||"")===(src||"")&&!x.bought); if(ex) ex.g=num(ex.g)+g; else sh.extra.push({id:uid("x"),pid,g,src:src||""})}
 
@@ -2905,14 +3003,14 @@ const LEGACY_M={breakfast:"b",lunch:"l",dinner:"d",snack:"s",late:"s"};
 const DSLOT={b:["breakfast"],l:["lunch","dinner"],d:["dinner","lunch"],s:["snack","late"]};
 const DISHDB=(()=>{const out=[], seen=new Set();
   const put=d=>{const k=d.name.trim().toLowerCase(); if(seen.has(k)) return; seen.add(k); out.push(d)};
-  (window.MENU?MENU.DISHES:[]).forEach(d=>put({id:d.id,m:d.m,name:d.name,t:d.t,bulk:d.bulk,items:d.it,tip:""}));
+  (window.MENU?MENU.DISHES:[]).forEach(d=>put({id:d.id,m:d.m,name:d.name,t:d.t,bulk:d.bulk,items:d.it,tip:"",prep:d.prep||null}));
   [RECIPES,BULK_MENU].forEach(M=>Object.entries(M).forEach(([key,list])=>list.forEach(rc=>put({id:rc.id,m:LEGACY_M[key]||"l",name:rc.name,t:((window.MENU&&MENU.OLD_T)||{})[rc.id]||20,bulk:0,items:rc.items,tip:rc.tip||"",old:true}))));
   return out})();
 const DMEAL={b:"Завтрак",l:"Обед или ужин",d:"Ужин или обед",s:"Перекус"};
 function dishFits(d,key){if(d.m==="any") return true; const known=Object.values(DSLOT).some(a=>a.includes(key)); return known?(DSLOT[d.m]||[]).includes(key):d.m==="l"||d.m==="d"}
 // Свои блюда в том же виде, что блюда базы: можно подбирать, подгонять и ставить в меню
 const ownRecs=()=>S.dishes.filter(ds=>ds.items.length).map(ds=>({id:"my:"+ds.id,own:true,dish:ds.id,m:ds.m||"any",name:ds.name,t:num(ds.t)||20,items:ds.items.map(it=>[it.pid,num(it.g)])}));
-const dishById=id=>DISHDB.find(x=>x.id===id)||ownRecs().find(x=>x.id===id)||null;
+const dishById=id=>DISHDB.find(x=>x.id===id)||ownRecs().find(x=>x.id===id)||(String(id).startsWith("hs:")?homeDishes().find(x=>x.id===id)||Object.keys(S.dayMenus||{}).flatMap(dmHsDishes).find(x=>x.id===id)||null:null);
 const allDishes=()=>ownRecs().concat(DISHDB);
 function recipesFor(key){return allDishes().filter(d=>dishFits(d,key)&&dishOk(d))}
 const timeTxt=t=>t<=20?"быстро":t<=45?"средне":"долго";
@@ -3069,7 +3167,7 @@ function cycleCard(){
 }
 
 /* ==================== СКАНЕР ШТРИХКОДА ==================== */
-let qrInst=null;
+let qrInst=null, scanOn=false, scanGen=0;
 function loadQR(){ if(window.__Html5QrcodeLibrary__) return Promise.resolve();
   return new Promise((res,rej)=>{const sc=document.createElement("script"); sc.src="html5-qrcode.min.js"; sc.onload=res; sc.onerror=()=>rej(new Error("lib")); document.head.appendChild(sc)})}
 let camStreams=[];
@@ -3077,13 +3175,13 @@ function killCamera(){ // жёстко выключить камеру: оста
   document.querySelectorAll("#qrReader video, video").forEach(v=>{const st=v.srcObject; if(st&&st.getTracks) st.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); v.srcObject=null});
   camStreams.forEach(st=>{try{st.getTracks().forEach(t=>t.stop())}catch(e){}}); camStreams=[];
 }
-function stopScan(){ const box=document.getElementById("qrBox"); if(box) box.hidden=true;
+function stopScan(){ scanOn=false; scanGen++; const box=document.getElementById("qrBox"); if(box) box.hidden=true; setTimeout(()=>{if(!scanOn) killCamera()},400); setTimeout(()=>{if(!scanOn) killCamera()},1500);
   if(qrInst){ const q=qrInst; qrInst=null; killCamera(); try{q.stop().then(()=>{try{q.clear()}catch(e){}}).catch(()=>{}).finally(killCamera)}catch(e){} }
   else killCamera(); }
 // запоминаем каждый поток камеры, чтобы точно его выключить
 if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!navigator.mediaDevices.__wrapped){
   const orig=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-  navigator.mediaDevices.getUserMedia=async c=>{const st=await orig(c); camStreams.push(st); return st}; navigator.mediaDevices.__wrapped=true;
+  navigator.mediaDevices.getUserMedia=async c=>{const st=await orig(c); camStreams.push(st); if(!scanOn) setTimeout(()=>{if(!scanOn) killCamera()},0); return st}; navigator.mediaDevices.__wrapped=true;
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden) stopScan()});
 window.addEventListener("pagehide",()=>stopScan());
@@ -3113,17 +3211,20 @@ async function fillFromCode(code){
   }catch(e){scanMsg(navigator.onLine===false?"Нет интернета: поиск по базе недоступен. Впишите КБЖУ вручную.":"Не получилось связаться с базой продуктов. Попробуйте ещё раз или впишите вручную.",true)}
 }
 async function startScan(){
+  if(scanOn) return; scanOn=true; const g=++scanGen;
   if(!STANDALONE){scanMsg("Камера работает в версии приложения без Claude (на GitHub).",true); return}
   scanMsg("Запускаю камеру…");
-  try{await loadQR()}catch(e){scanMsg("Не загрузился модуль сканера. Нужен интернет при первом запуске.",true); return}
-  const L=window.__Html5QrcodeLibrary__, F=L.Html5QrcodeSupportedFormats, box=document.getElementById("qrBox"); if(!box) return;
+  try{await loadQR()}catch(e){scanOn=false; scanMsg("Не загрузился модуль сканера. Нужен интернет при первом запуске.",true); return}
+  if(g!==scanGen){return}
+  const L=window.__Html5QrcodeLibrary__, F=L.Html5QrcodeSupportedFormats, box=document.getElementById("qrBox"); if(!box){scanOn=false; return}
   box.hidden=false;
   try{
-    qrInst=new L.Html5Qrcode("qrReader",{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128],verbose:false});
-    await qrInst.start({facingMode:"environment"},{fps:12,qrbox:(w,h)=>({width:Math.floor(Math.min(300,w*0.88)),height:Math.floor(Math.min(140,h*0.45))}),aspectRatio:1.333},
-      code=>{stopScan(); fillFromCode(code)},()=>{});
+    const inst=new L.Html5Qrcode("qrReader",{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128],verbose:false}); qrInst=inst;
+    await inst.start({facingMode:"environment"},{fps:12,qrbox:(w,h)=>({width:Math.floor(Math.min(300,w*0.88)),height:Math.floor(Math.min(140,h*0.45))}),aspectRatio:1.333},
+      code=>{if(!scanOn) return; stopScan(); onCode(code)},()=>{});
+    if(g!==scanGen){try{await inst.stop()}catch(e){} killCamera(); return} // окно закрыли, пока камера включалась
     scanMsg("Наведите камеру на штрихкод.");
-  }catch(e){stopScan(); scanMsg("Нет доступа к камере. Разрешите камеру для этого сайта (Настройки → Safari → Камера) или впишите цифры штрихкода вручную.",true)}
+  }catch(e){if(g!==scanGen) return; stopScan(); scanMsg("Нет доступа к камере. Разрешите камеру для этого сайта (Настройки → Safari → Камера) или впишите цифры штрихкода вручную.",true)}
 }
 function scanBlock(){
   return `<div class="scanblk">
@@ -3196,7 +3297,7 @@ function viewWeight(){
 }
 function sheetWeightAdd(){
   const ws=weightsAsc(), last=ws[ws.length-1];
-  openSheet("Записать вес",`<div class="wadd"><div class="field"><label for="wIn">Вес, кг</label><input id="wIn" type="number" inputmode="decimal" step="0.1" placeholder="${last?fmtW(last.w):fmtW(S.profile.weight)}"></div>
+  openSheet("Записать вес",`<div class="wadd"><div class="field"><label for="wIn">Вес, кг</label><input id="wIn" type="text" inputmode="decimal" autocomplete="off" step="0.1" placeholder="${last?fmtW(last.w):fmtW(S.profile.weight)}"></div>
     <div class="field"><label for="wDate">Дата</label><input id="wDate" type="date" value="${isoToday()}"></div></div><div id="wMsg"></div>
     <button class="btn primary block" data-act="w_add">Записать</button>`);
   setTimeout(()=>{const el=document.getElementById("wIn"); if(el) el.focus()},350);
@@ -3208,7 +3309,7 @@ document.addEventListener("click",e=>{
   if(a==="cyc"){S.profile.cycle=num(b.dataset.v); applyCycle(); commit(); return}
   if(a==="scan"){startScan(); return}
   if(a==="scanstop"){stopScan(); scanMsg(""); return}
-  if(a==="codefind"){fillFromCode(document.getElementById("pfCode").value); return}
+  if(a==="codefind"){onCode(document.getElementById("pfCode").value); return}
   if(a==="w_sheet"){sheetWeightAdd(); return}
   if(a==="w_add"){const w=num(document.getElementById("wIn").value), d=document.getElementById("wDate").value||isoToday();
     if(!addWeight(d,w)){document.getElementById("wMsg").innerHTML=`<div class="hint warn">Впишите вес в кг, например 89,4.</div>`; return} closeSheet(); commit(); return}
@@ -3219,12 +3320,12 @@ document.addEventListener("click",e=>{
 
 /* ==================== ФАКТ: ЧТО СЪЕЛИ НА САМОМ ДЕЛЕ ==================== */
 // Доля съеденного от плана приёма: «половину», «больше». Хранится только на сегодня, вместе с отметками «Съел»
-const partOf=k=>{const p=S.eaten&&S.eaten.part; return p&&num(p[k])>0?num(p[k]):1};
+const partOf=k=>{const p=S.eaten&&S.eaten.part; return p&&p[k]!=null&&num(p[k])>=0?num(p[k]):1};
 const PARTS=[[0.5,"½"],[0.75,"¾"],[1,"Как в плане"],[1.25,"+¼"],[1.5,"+½"],[2,"×2"]];
-const partTxt=f=>f===1?"":(PARTS.find(x=>x[0]===f)||[0,"×"+f])[1];
+const partTxt=f=>f===1?"":f===0?"пропущен":(PARTS.find(x=>x[0]===f)||[0,"×"+f])[1];
 function sheetPart(k){const sl=S.slots.find(x=>x.key===k); if(!sl) return; const cur=partOf(k), m=sumItems(mealFor(sl,todayIdx).items);
   openSheet(esc(sl.name)+": сколько съели",`<div class="note">По плану ${r(m[0])} ккал. Отметьте, если съели меньше или больше: итог дня и запасы пересчитаются.</div><div class="part-g">${PARTS.map(([f,l])=>`<button class="btn${f===cur?" primary":""}" data-act="eat_pset" data-k="${esc(k)}" data-f="${f}"><b>${l}</b><small class="num">${r(m[0]*f)} ккал</small></button>`).join("")}</div>`)}
-function setPart(k,f){ensureToday(); const s=ST(), uk=isoToday()+"|"+k; if(s.used[uk]){s.used[uk].forEach(([id,g])=>stPut(id,g,"Правка порции")); delete s.used[uk]}
+function setPart(k,f){ensureToday(); const s=ST(), uk=isoToday()+"|"+k; if(s.used[uk]){s.used[uk].forEach(([id,g])=>unUse(id,g,"Правка порции")); delete s.used[uk]}
   S.eaten.part=S.eaten.part||{}; if(f===1) delete S.eaten.part[k]; else S.eaten.part[k]=f; if(!S.eaten.done.includes(k)) S.eaten.done.push(k); stockEatSlot(k)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="eat_part"){hideUndo(); sheetPart(b.dataset.k); return}
@@ -3248,7 +3349,7 @@ function addExtra(x){ ensureToday(); x=stockForExtra(x); (S.extras[dateKey]=S.ex
 function sheetExtra(){
   ctx={mode:"extra"}; const rec=recentExtras();
   openSheet("Съел вне плана",`<div class="qk"><span class="flabel">Еда вне дома · КБЖУ примерно</span><div id="fxBox">${fastHtml()}</div><div id="fxSum" class="fx-sum"></div>
-    <div class="qk-r"><div class="field"><label for="qK">Ккал</label><input id="qK" type="number" inputmode="decimal" placeholder="ккал"></div><div class="field"><label for="qP">Белок, г</label><input id="qP" type="number" inputmode="decimal" placeholder="не обяз."></div></div>
+    <div class="qk-r"><div class="field"><label for="qK">Ккал</label><input id="qK" type="text" inputmode="decimal" autocomplete="off" placeholder="ккал"></div><div class="field"><label for="qP">Белок, г</label><input id="qP" type="text" inputmode="decimal" autocomplete="off" placeholder="не обяз."></div></div>
     <div class="field"><label for="qN">Что это</label><input id="qN" placeholder="не обязательно, например шаурма"></div><div id="qMsg" class="note" style="color:var(--bad)"></div>
     <button class="btn primary block" data-act="x_quick">Добавить</button></div><div class="grp">Или точно, из продуктов</div>
     ${rec.length?`<span class="flabel">Недавнее</span><div class="vchips" style="padding:0">${rec.map((x,i)=>`<button class="vchip" data-act="x_recent" data-i="${i}">${esc(x.name)}${x.g?" "+r(x.g)+" г":""} · ${r(x.kcal)}</button>`).join("")}</div>`:""}
@@ -3259,15 +3360,15 @@ function sheetExtra(){
 }
 function extraManualHtml(){
   return `<div class="field"><label for="xName">Что съели</label><input id="xName" placeholder="например, кусок пиццы"></div>
-    <div class="grid4"><div class="field"><label for="xK">Ккал</label><input id="xK" type="number" inputmode="decimal"></div><div class="field"><label for="xP">Белки</label><input id="xP" type="number" inputmode="decimal"></div>
-    <div class="field"><label for="xF">Жиры</label><input id="xF" type="number" inputmode="decimal"></div><div class="field"><label for="xC">Углев.</label><input id="xC" type="number" inputmode="decimal"></div></div>
+    <div class="grid4"><div class="field"><label for="xK">Ккал</label><input id="xK" type="text" inputmode="decimal" autocomplete="off"></div><div class="field"><label for="xP">Белки</label><input id="xP" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label for="xF">Жиры</label><input id="xF" type="text" inputmode="decimal" autocomplete="off"></div><div class="field"><label for="xC">Углев.</label><input id="xC" type="text" inputmode="decimal" autocomplete="off"></div></div>
     <div class="note">Белки, жиры и углеводы можно не заполнять, достаточно калорий.</div><div id="xMsg" class="note" style="color:var(--bad)"></div>
     <button class="btn primary block" data-act="x_addm">Добавить</button>`;
 }
 function sheetExtraAmount(){
   const p=P(ctx.pid); if(!p) return; const g=ctx.g||(p.pieceG&&p.pieceG>=30?p.pieceG:100);
   openSheet(esc(p.name),`
-    <div class="stepper"><button class="btn" data-act="x_step" data-d="-10" aria-label="Минус 10 грамм">−10</button><div class="field"><input id="xG" type="number" inputmode="decimal" value="${r(g)}" aria-label="Граммы"></div><button class="btn" data-act="x_step" data-d="10" aria-label="Плюс 10 грамм">+10</button></div>
+    <div class="stepper"><button class="btn" data-act="x_step" data-d="-10" aria-label="Минус 10 грамм">−10</button><div class="field"><input id="xG" type="text" inputmode="decimal" autocomplete="off" value="${r(g)}" aria-label="Граммы"></div><button class="btn" data-act="x_step" data-d="10" aria-label="Плюс 10 грамм">+10</button></div>
     <div class="chips" id="xMac">${macChips([p.kcal,p.p,p.f,p.c].map(v=>v*g/100))}</div>
     <div class="note" id="xLeft"></div>
     <button class="btn primary block" data-act="x_addp">Добавить в «съедено»</button>
@@ -3303,9 +3404,9 @@ function viewToday(){
       <div class="nm-f"><button class="btn primary" data-act="dm_make" data-d="${d}">Собрать меню</button><button class="btn" data-act="tpl_ok" data-v="food">Шаблон</button></div>
       <button class="lnk" data-act="td_go" data-m="food" data-t="day">Добавить свои продукты</button></section>`;
   else if(next){const si=S.slots.indexOf(next), v=mealFor(next,d), m=sumItems(v.items);
-    h+=`<section class="card nextm" data-key="nextm"><div class="nm-h" data-key="nm-${next.key}"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
+    h+=fitNote()+`<section class="card nextm" data-key="nextm"><div class="nm-h" data-key="nm-${next.key}"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
       <div class="nm-items">${v.items.map(it=>{const p=P(it.pid); return `<div class="nm-i"><span>${p?esc(ruOf(p).split(" (")[0]):"?"}</span><span class="num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div>`}).join("")}</div>
-      ${v.items.length?`<button class="lnk" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button>`:""}<div class="nm-f"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}" data-d="${todayIdx}">Другое блюдо</button>`}</div>${!S.eaten.done.length&&!ex.length&&yesterday().has?`<button class="lnk rep-l" data-act="rep_open">Как вчера</button>`:""}</section>`;
+      ${v.items.length?`<button class="lnk" data-act="cook_v" data-s="${si}" data-d="${d}">Как готовить</button>`:""}<div class="nm-f nm-f3"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}" data-d="${todayIdx}">Другое блюдо</button>`}<button class="btn skb-l" data-act="sk_open" data-k="${next.key}" aria-label="Не по плану: пропустил, съел другое или другую порцию"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button></div>${!S.eaten.done.length&&!ex.length&&yesterday().has?`<button class="lnk rep-l" data-act="rep_open">Как вчера</button>`:""}</section>`;
   } else h+=`<section class="card nextm done" data-key="nextm"><div class="nm-t">Все приёмы отмечены</div><button class="lnk" data-act="x_open">Добавить съеденное вне плана</button></section>`;
 
   const doneSlots=S.slots.filter(s=>S.eaten.done.includes(s.key));
@@ -3355,7 +3456,7 @@ function sheetDayMenu(){
 }
 function sheetWeight(){
   const ws=weightsAsc(), last=ws[ws.length-1], wToday=ws.find(x=>x.date===isoToday());
-  openSheet("Вес сегодня",`<div class="field"><label for="tdW">Вес, кг</label><input id="tdW" type="number" inputmode="decimal" step="0.1" value="${wToday?wToday.w:""}" placeholder="${last?fmtW(last.w):fmtW(S.profile.weight)}"></div>
+  openSheet("Вес сегодня",`<div class="field"><label for="tdW">Вес, кг</label><input id="tdW" type="text" inputmode="decimal" autocomplete="off" step="0.1" value="${wToday?wToday.w:""}" placeholder="${last?fmtW(last.w):fmtW(S.profile.weight)}"></div>
     <div id="tdWMsg"></div><button class="btn primary block" data-act="td_w">Записать</button>
     <button class="lnk" data-act="td_go" data-m="body" data-t="weight">Дневник веса</button>`);
   setTimeout(()=>{const el=document.getElementById("tdW"); if(el) el.focus()},350);
@@ -3575,7 +3676,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if
 });
 /* ==================== ЗАПАСЫ (МОИ ПРОДУКТЫ ДОМА) ==================== */
 let stView="home", stCatOpen=null;
-function ST(){ if(!S.stock||typeof S.stock!=="object") S.stock={}; const s=S.stock; if(!s.items||typeof s.items!=="object") s.items={}; if(!Array.isArray(s.log)) s.log=[]; if(!s.used||typeof s.used!=="object") s.used={}; if(!Array.isArray(s.excl)) s.excl=[]; return s }
+function ST(){ if(!S.stock||typeof S.stock!=="object") S.stock={}; const s=S.stock; if(!s.items||typeof s.items!=="object") s.items={}; if(!Array.isArray(s.log)) s.log=[]; if(!s.used||typeof s.used!=="object") s.used={}; if(!Array.isArray(s.excl)) s.excl=[]; if(!Array.isArray(s.ready)) s.ready=[]; return s }
 const stHas=pid=>!!(pid&&ST().items[pid]);
 const stG=pid=>stHas(pid)?num(ST().items[pid].g):0;
 const prodOf=pid=>P(pid)||CATALOG.find(c=>c.id===pid)||null;
@@ -3593,26 +3694,58 @@ const fmtMl=g=>g>=1000?(Math.round(g/100)/10+" л").replace(".",","):r(g)+" мл
 const daysLeft=iso=>iso?daysBetween(isoToday(),iso):null;
 function expTxt(iso){const d=daysLeft(iso); if(d==null) return ""; return d<0?"просрочен":d===0?"срок сегодня":d===1?"срок завтра":"годен ещё "+d+" дн."}
 
+/* ==================== ГОТОВАЯ ЕДА: контейнеры в холодильнике ====================
+   Приготовили впрок — сырые продукты списались, а в холодильнике лежат порции с известным КБЖУ.
+   Порции сами встают в меню на ближайшие дни (обед, при избытке и ужин), «Съел» уменьшает число порций. */
+const RD=()=>ST().ready;
+const rdById=id=>RD().find(b=>b.id===id);
+function rdAdd(name,dish,n,items){const mac=sumItems(items.map(([pid,g])=>({pid,g})));
+  const b={id:uid("rd"),name,dish:dish||null,n,items,mac:mac.map(v=>Math.round(v*10)/10),made:isoToday(),exp:isoAdd(isoToday(),3),skip:[]}; RD().push(b); return b}
+// вернуть списанное: продукт в запасы или порцию в контейнер
+function unUse(id,g,why){if(String(id).startsWith("ready:")){const b=rdById(String(id).slice(6)); if(b) b.n=Math.round((b.n+num(g))*100)/100; return} stPut(id,g,why)}
+const RD_SLOTS=()=>{const k=S.slots.map(s=>s.key).filter(k=>k==="lunch"||k==="dinner"); return k.length?k:S.slots.slice(1,2).map(s=>s.key)};
+// какие порции в какой день и приём: {iso:{slot:batchId}}; ближайший срок — первым
+function rdAlloc(){const out={}, today=isoToday(), done=S.eaten&&S.eaten.date===dateKey?S.eaten.done:[], sl=RD_SLOTS();
+  RD().filter(b=>b.n>=0.99&&b.exp>=today).sort((a,b)=>a.exp<b.exp?-1:a.exp>b.exp?1:0).forEach(b=>{let left=Math.floor(b.n+1e-9);
+    for(let k=0;k<7&&left>0;k++){const iso=isoAdd(today,k); if(iso>b.exp) break; const o=out[iso]=out[iso]||{};
+      const per=left>daysBetween(iso,b.exp)+1?2:1;
+      for(let j=0;j<per&&left>0;j++){const key=sl.find(x=>!o[x]&&!(iso===today&&done.includes(x))&&!(b.skip||[]).includes(iso+"|"+x)); if(!key) break; o[key]=b.id; left--}}});
+  return out}
+// меню на дни: если раскладка порций поменялась (приготовили, съели не по плану) — пересобрать только эти приёмы
+function rdReplan(iso,slots){const dm=DM(iso); if(!dm) return; const d=wdOf(iso), lock=dmAsLock(iso), home=!!dm.home;
+  slots.forEach(k=>delete lock[k]); Object.keys(lock).forEach(k=>{if(String(lock[k]).startsWith("rd:")) delete lock[k]});
+  const o=menuOpt(d,iso,{lock,tries:25}); o.dishes=o.dishes.concat(dmHsDishes(iso),home?homeDishes():[]);
+  const res=MENU.planDay(o)||{meals:[],cost:0}; dmStore(iso,res); if(home) S.dayMenus[iso].home=true}
+function rdSync(){if(!RD().length&&!Object.values(S.dayMenus||{}).some(dm=>dm.meals.some(m=>m.ready))) return; const al=rdAlloc(), today=isoToday();
+  wkIsos().forEach(iso=>{const dm=DM(iso); if(!dm) return; const want=al[iso]||{}, have={};
+    dm.meals.forEach(m=>{if(m.ready&&!(iso===today&&S.eaten.done.includes(m.slot))) have[m.slot]=m.ready});
+    const diff=[...new Set([...Object.keys(want),...Object.keys(have)])].filter(k=>want[k]!==have[k]&&!(iso===today&&S.eaten.done.includes(k)));
+    if(diff.length) rdReplan(iso,diff)});
+  // пустые и старые контейнеры убираем
+  ST().ready=RD().filter(b=>b.n>0.01&&daysBetween(b.exp,today)<=3)}
+
 /* списание при «Съел» и при еде вне плана */
 function stockEatSlot(key){
   const s=ST(), k=isoToday()+"|"+key, slot=S.slots.find(x=>x.key===key); if(!slot) return; ensureToday();
   if(S.eaten.done.includes(key)){ if(s.used[k]) return; const used=[];
-    const pf=partOf(key); mealFor(slot,todayIdx).items.forEach(it=>{const id=ownId(it.pid); const t=stTake(id,num(it.g)*pf,"Съел: "+slot.name); if(t>0) used.push([id,t])}); s.used[k]=used;
-  } else if(s.used[k]){ s.used[k].forEach(([id,g])=>stPut(id,g,"Отмена: "+slot.name)); delete s.used[k] }
+    const pf=partOf(key), dm=dmMeal(isoToday(),key), rb=dm&&dm.ready?rdById(dm.ready):null;
+    if(dm&&dm.ready){ if(rb&&pf>0){const t=Math.min(rb.n,pf); rb.n=Math.round((rb.n-t)*100)/100; used.push(["ready:"+rb.id,t])} }
+    else mealFor(slot,todayIdx).items.forEach(it=>used.push(...stTakeGroup(it.pid,num(it.g)*pf,"Съел: "+slot.name))); s.used[k]=used;
+  } else if(s.used[k]){ s.used[k].forEach(([id,g])=>unUse(id,g,"Отмена: "+slot.name)); delete s.used[k] }
   Object.keys(s.used).forEach(x=>{if(daysBetween(x.split("|")[0],isoToday())>3) delete s.used[x]});
 }
 function stockForExtra(x){
   if(x.used) return x; const list=Array.isArray(x.items)&&x.items.length?x.items:(x.pid&&num(x.g)>0?[[x.pid,num(x.g)]]:[]); const used=[];
-  list.forEach(([pid,g])=>{const id=ownId(pid); const t=stTake(id,num(g),"Вне плана: "+x.name); if(t>0) used.push([id,t])});
+  list.forEach(([pid,g])=>used.push(...stTakeGroup(pid,num(g),"Вне плана: "+x.name)));
   return Object.assign({},x,{used});
 }
-function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g])=>stPut(id,g,"Отмена: "+x.name)) }
+function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g])=>unUse(id,g,"Отмена: "+x.name)) }
 
 /* сколько нужно по плану */
 function needAhead(days){const need={}; ensureToday();
   for(let k=0;k<days;k++){const d=(todayIdx+k)%7; S.slots.forEach(s=>{ if(k===0&&S.eaten.done.includes(s.key)) return;
     const v=mealOnDate(s,isoAdd(isoToday(),k));
-    (v?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})})}
+    (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})})}
   return need}
 function stAmt(p,g){const u=unitOf(p); return u==="ml"?fmtMl(g):u==="pc"?pcsTxt(p,g):fmtG(g)}
 
@@ -3626,6 +3759,7 @@ function viewStock(){
   if(stView==="gen") return h+viewGen();
   if(stView==="plan") return h+viewPlan();
   if(stView==="log") return h+viewStockLog();
+  if(RD().length) h+=rdSection();
   if(!ids.length) return h+`<section class="card empty-st"><div class="nm-t">Что есть дома?</div><div class="note">Внесите продукты, которые у вас есть. Когда отмечаете «Съел», они спишутся сами, а в «Готовить» появятся блюда из того, что есть.</div>
     ${planEmpty()?`<button class="btn primary block" data-act="st_add">Внести продукт</button>`:`<button class="btn primary block" data-act="st_fill">Внести продукты рациона</button><button class="btn block" data-act="st_add">Другой продукт</button>`}</section>`;
   const exp=have.filter(id=>{const d=daysLeft(s.items[id].exp); return d!=null&&d<=2}).sort((a,b)=>(s.items[a].exp<s.items[b].exp?-1:1));
@@ -3644,6 +3778,25 @@ function viewStock(){
   h+=`<p class="note tip">Продукты списываются, когда вы отмечаете «Съел» или добавляете еду вне плана. В «Покупках» галочка «куплено» сама кладёт купленное сюда.</p>`;
   return h;
 }
+function rdSection(){const today=isoToday();
+  return `<div class="grp">Готовая еда</div><section class="card cells">${RD().map(b=>{const dl=daysBetween(today,b.exp);
+    return `<button class="prow" data-act="rd_open" data-id="${esc(b.id)}"><span class="w"><span class="n">${esc(b.name)}</span><span class="h${dl<=0?" t-warn":""}">${r(b.mac[0])} ккал · Б ${r(b.mac[1])} за порцию · ${dl<0?"срок прошёл":dl===0?"съесть сегодня":"ещё "+dl+" "+plural(dl,["день","дня","дней"])}</span></span><span class="shi-r num">${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}</span></button>`}).join("")}</section>`}
+function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const today=isoToday(), dl=daysBetween(today,b.exp);
+  const open=S.slots.filter(s=>!S.eaten.done.includes(s.key));
+  openSheet(esc(b.name),`<div class="chips">${macChips(b.mac)}</div>
+    <div class="note">На одну порцию. Осталось ${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}, приготовлено ${dateTxt(b.made)}. ${dl<0?"Срок хранения прошёл — лучше проверить.":dl===0?"Лучше съесть сегодня.":"Хранить до "+dateTxt(b.exp)+"."}</div>
+    <div class="grp">Съел порцию</div>
+    ${open.map(s=>{const dm=dmMeal(today,s.key); return `<button class="btn block" data-act="rd_eat" data-id="${esc(b.id)}" data-k="${esc(s.key)}">${dm&&dm.ready===b.id?esc(s.name)+" — по плану":"Вместо «"+esc(s.name)+"»"}</button>`}).join("")}
+    <button class="btn block" data-act="rd_eat" data-id="${esc(b.id)}" data-k="">Вне плана, в дополнение</button>
+    <div class="grp">Контейнер</div>
+    <div class="grid2"><button class="btn" data-act="rd_minus" data-id="${esc(b.id)}">−1 порция</button><button class="btn" data-act="rd_day" data-id="${esc(b.id)}">+1 день к сроку</button></div>
+    <button class="btn danger block" data-act="rd_del" data-id="${esc(b.id)}">Убрать контейнер</button>
+    <div class="note">«−1 порция» — если выбросили или отдали: КБЖУ дня не меняется. Порции сами встают в меню на ближайшие дни.</div>`)}
+function rdEat(id,k){const b=rdById(id); if(!b||b.n<0.01) return; ensureToday(); const dm=k?dmMeal(isoToday(),k):null;
+  if(dm&&dm.ready===b.id){ if(!S.eaten.done.includes(k)){S.eaten.done.push(k); stockEatSlot(k)} return }
+  if(k) setPart(k,0); // плановый приём не ели — его продукты не списываются, подгонка дня считает порцию
+  const t=Math.min(1,b.n); b.n=Math.round((b.n-t)*100)/100;
+  addExtra({name:b.name,kcal:b.mac[0]*t,p:b.mac[1]*t,f:b.mac[2]*t,c:b.mac[3]*t,ready:b.id,used:[["ready:"+b.id,t]]})}
 function viewStockLog(){
   const L=ST().log.slice().reverse().filter(x=>P(x.pid)).slice(0,80);
   if(!L.length) return `<div class="empty card">Здесь будет история: покупки, списания, правки.</div>`;
@@ -3659,19 +3812,20 @@ function sheetStock(pid,isNew){
   const hist=ST().log.filter(x=>x.pid===pid).slice(-6).reverse();
   openSheet(esc(p.name),`
     <span class="flabel">Сколько дома</span>
-    <div class="stepper"><button class="btn" data-act="st_step" data-d="-1" aria-label="Меньше">−</button><div class="field"><input id="stQ" type="number" inputmode="decimal" value="${inUnit(p,g)}" aria-label="Количество"></div><button class="btn" data-act="st_step" data-d="1" aria-label="Больше">+</button></div>
+    <div class="stepper"><button class="btn" data-act="st_step" data-d="-1" aria-label="Меньше">−</button><div class="field"><input id="stQ" type="text" inputmode="decimal" autocomplete="off" value="${inUnit(p,g)}" aria-label="Количество"></div><button class="btn" data-act="st_step" data-d="1" aria-label="Больше">+</button></div>
     <div class="seg" id="stU">${stUnits(p).map(u=>`<button data-act="st_unit" data-v="${u}" aria-pressed="${unitOf(p)===u}">${esc(uName(p,u))}</button>`).join("")}</div>
     ${p.pieceG?`<div class="note">1 ${esc(p.pieceName||"шт")} = ${fmtW(p.pieceG)} г. Миллилитры считаются как граммы.</div>`:`<div class="note">Миллилитры считаются как граммы (для молока и кефира это почти точно).</div>`}
     <div class="grid2"><div class="field"><label for="stExp">Годен до</label><input id="stExp" type="date" value="${it.exp||""}"></div><div class="field"><label for="stCat">Категория</label><select id="stCat">${STCATS.map(c=>`<option ${catOfP(p)===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
-    <div class="field"><label for="stMin">Держать дома не меньше${p.pieceG&&unitOf(p)==="pc"?", "+esc(p.pieceName||"шт"):unitOf(p)==="ml"?", мл":", г"}</label><input id="stMin" type="number" inputmode="decimal" value="${it.min?inUnit(p,it.min):""}" placeholder="не следить"></div>
+    <div class="field"><label for="stMin">Держать дома не меньше${p.pieceG&&unitOf(p)==="pc"?", "+esc(p.pieceName||"шт"):unitOf(p)==="ml"?", мл":", г"}</label><input id="stMin" type="text" inputmode="decimal" autocomplete="off" value="${it.min?inUnit(p,it.min):""}" placeholder="не следить"></div>
     <button class="btn primary block" data-act="st_save">${isNew?"Добавить в запасы":"Сохранить"}</button>
+    <button class="lnk" data-act="st_prod" data-id="${esc(pid)}">Изменить название и КБЖУ</button>
     ${stHas(pid)&&!isNew?`<button class="btn danger block" data-act="st_del">Убрать из запасов</button>`:""}
     ${hist.length?`<div class="grp" style="margin-top:4px">Последние изменения</div><div class="list">${hist.map(x=>`<div class="row" style="cursor:default;padding:7px 0"><span class="w"><span class="h">${esc(x.why)} · ${new Date(x.t).toLocaleDateString("ru-RU",{day:"numeric",month:"short"})}</span></span><span class="r num">${x.d>0?"+":"−"}${stAmt(p,Math.abs(x.d))}</span></div>`).join("")}</div>`:""}`);
 }
 function sheetFill(){
   const need=shopNeed(), ids=Object.keys(need).filter(id=>P(id)).sort((a,b)=>need[b]-need[a]);
   openSheet("Что есть дома",`<div class="note">Впишите, сколько каждого продукта сейчас дома. Пустые поля пропустятся.</div>
-    <div class="list">${ids.map(id=>{const p=P(id); return `<div class="row frow fillrow" style="cursor:default"><span class="w"><span class="n">${esc(p.name)}</span><span class="h">на неделю ${amtTxt(p,need[id],true)}</span></span><div class="qty"><input class="shq" data-fill="${esc(id)}" type="number" inputmode="decimal" value="${stHas(id)?inUnit(p,stG(id)):""}" placeholder="0" aria-label="${esc(p.name)}"><span class="u">${esc(unitLbl(p))}</span></div></div>`}).join("")}</div>
+    <div class="list">${ids.map(id=>{const p=P(id); return `<div class="row frow fillrow" style="cursor:default"><span class="w"><span class="n">${esc(p.name)}</span><span class="h">на неделю ${amtTxt(p,need[id],true)}</span></span><div class="qty"><input class="shq" data-fill="${esc(id)}" type="text" inputmode="decimal" autocomplete="off" value="${stHas(id)?inUnit(p,stG(id)):""}" placeholder="0" aria-label="${esc(p.name)}"><span class="u">${esc(unitLbl(p))}</span></div></div>`}).join("")}</div>
     <button class="btn primary block" data-act="st_fillok">Сохранить</button>`);
 }
 
@@ -3753,7 +3907,7 @@ document.addEventListener("click",e=>{
   if(a==="td_go"&&b.dataset.sv){stView=b.dataset.sv; render(); return}
   if(!a.startsWith("st_")&&!a.startsWith("gen_")) return;
   if(a==="st_v"){stView=b.dataset.v; render(); window.scrollTo(0,0); return}
-  if(a==="st_plus"){menuSheet("Добавить в запасы",[["rc_open",IC_RECEIPT,"Из чека","Вставить текст чека: всё купленное сразу"],["st_add",ICON.products,"Продукт","Любой продукт и его количество"],["st_fill",ICON.day,"Продукты рациона","Внести всё, что есть, одним списком"]]); return}
+  if(a==="st_plus"){menuSheet("Добавить в запасы",[["st_scan",'<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8"/>',"Сканировать штрихкод","Одним сканом: продукт сразу в «Дома»"],["rc_open",IC_RECEIPT,"Из чека","Вставить текст чека: всё купленное сразу"],["st_add",ICON.products,"Продукт","Любой продукт и его количество"],["st_fill",ICON.day,"Продукты рациона","Внести всё, что есть, одним списком"]]); return}
   if(a==="st_add"){sheetPicker("stock"); return}
   if(a==="st_edit"){sheetStock(b.dataset.id,false); return}
   if(a==="st_fill"){sheetFill(); return}
@@ -3785,11 +3939,16 @@ function MP(){ if(S.mplan&&!Array.isArray(S.mplan.days)) S.mplan=null; if(!Array
 const isoAdd=(iso,n)=>{const d=pDate(iso); d.setDate(d.getDate()+n); return isoOf(d)};
 const wdOf=iso=>(pDate(iso).getDay()+6)%7;
 function planMeal(iso,key){const dm=dmMeal(iso,key); if(dm) return dm; const P_=MP(); if(!P_||!P_.accepted) return null; const day=P_.days.find(x=>x.iso===iso); if(!day) return null; return day.meals.find(m=>m.slot===key)||null}
-function mealFor(slot,d){ const dm=dmMeal(isoOfDay(d),slot.key); if(dm) return {name:dm.name,items:dm.items,recipe:dm.dish,dm:true};
+function mealFor(slot,d){const m=mealBase(slot,d); if(d!==todayIdx||!fitOn(slot.key)&&!(S.eaten&&S.eaten.date===dateKey&&S.eaten.done.includes(slot.key)&&S.eaten.fit&&S.eaten.fit[slot.key])) return m;
+  const F=S.eaten.fit[slot.key]; return Object.assign({},m,{items:m.items.map(it=>({pid:it.pid,g:F[it.pid]!=null?Math.round(num(it.g)*F[it.pid]):it.g})),fit:true})}
+function mealBase(slot,d){ const dm=dmMeal(isoOfDay(d),slot.key); if(dm) return {name:dm.name,items:dm.items,recipe:dm.dish,dm:true};
   if(d===todayIdx){const m=planMeal(isoToday(),slot.key); if(m) return m.off?{name:"Пропуск",items:[],plan:true}:{name:m.name,items:m.items,plan:true}} return variantOf(slot,d) }
 function mealOnDate(slot,iso){const m=planMeal(iso,slot.key); if(m) return m.off?{name:"Пропуск",items:[]}:m; const d=wdOf(iso); return iso===isoToday()?variantOf(slot,d):slot.variants[Math.min(((S.baseSchedule||S.schedule)[d]||{})[slot.key]||0,slot.variants.length-1)]}
 const mealMac=m=>m.items.reduce((a,it)=>{const p=prodOf(it.pid); return p?add(a,[p.kcal,p.p,p.f,p.c].map(v=>v*num(it.g)/100)):a},Z());
-function slotShares(d){const base=S.slots.map(s=>{const v=s.variants[Math.min(((S.baseSchedule||S.schedule)[d]||{})[s.key]||0,s.variants.length-1)]; return v?sumItems(v.items)[0]:0}); const t=base.reduce((a,b)=>a+b,0)||1; return base.map(x=>x/t)}
+const SLOT_DEF={breakfast:.25,lunch:.35,snack:.15,dinner:.25,late:.1};
+function slotShares(d){let base=S.slots.map(s=>{const v=s.variants[Math.min(((S.baseSchedule||S.schedule)[d]||{})[s.key]||0,s.variants.length-1)]; return v?sumItems(v.items)[0]:0});
+  if(base.some(x=>x<=0)) base=S.slots.map(s=>SLOT_DEF[s.key]||0.2); // рацион пустой или не весь заполнен: обычные доли приёмов
+  const t=base.reduce((a,b)=>a+b,0)||1; return base.map(x=>x/t)}
 function slotCands(key){const out=[], seen=new Set(), ex=ST().excl;
   const push=(id,name,src,tip,items)=>{const sig=name.trim().toLowerCase(); if(seen.has(sig)) return; const its=items.map(([pid,g])=>({pid:ownId(pid)||pid,g:num(g)})).filter(x=>x.g>0&&prodOf(x.pid)); if(!its.length||its.some(x=>ex.includes(x.pid))) return; seen.add(sig); out.push({id,name,src,tip,items:its})};
   const sl=S.slots.find(s=>s.key===key); if(sl) sl.variants.forEach((v,i)=>{if(v.cycleOf==null&&!DAYTAG.test(v.name)) push("v:"+key+":"+i,v.name,"Из рациона","",v.items.map(it=>[it.pid,it.g]))});
@@ -4056,7 +4215,7 @@ document.addEventListener("click",e=>{
   if(a==="apply"){applyG(+b.dataset.g); return}
   if(a==="applyc"){const g=num(cG.value); if(g>0) applyG(g); return}
   if(a==="variants"){ctx={s:+b.dataset.s}; sheetVariants(); return}
-  if(a==="choose"){if(b.dataset.d!=null) selDay=+b.dataset.d; chQ=""; ctx={s:+b.dataset.s,onlyDay:true}; sheetChoose(); return}
+  if(a==="choose"){if(b.dataset.d!=null) selDay=+b.dataset.d; chQ=""; ctx={s:+b.dataset.s,onlyDay:true}; {const dm=DM(isoOfDay(selDay)); if(dm&&dm.home) chH=true} sheetChoose(); return}
   if(a==="chf"){if(b.dataset.k==="t") chT=b.dataset.v; else if(b.dataset.k==="h") chH=b.dataset.v==="1"; else chB=b.dataset.v; const sc=document.getElementById("sheetBody").scrollTop; sheetChoose(); document.getElementById("sheetBody").scrollTop=sc; return}
   if(a==="ew_ok"){delete S.ewReport; commit(); return}
   if(a==="nb_del"){S.noBuy=(S.noBuy||[]).filter(x=>x!==b.dataset.id); commit(); return}
@@ -4064,6 +4223,7 @@ document.addEventListener("click",e=>{
   if(a==="mset"){const k=b.dataset.k, v=b.dataset.v; S.profile[k]=k==="menuWkAny"?v==="1":v; commit(); return}
   if(a==="dl_del"){S.dislike=(S.dislike||[]).filter(x=>x!==b.dataset.id); commit(); return}
   if(a==="dm_make"){selDay=+b.dataset.d; dmBuild(selDay); sheetDmDraft(); return}
+  if(a==="dm_home"){dmHome=b.dataset.v==="1"; if(!dmDraft) return; dmBuild(dmDraft.d); sheetDmDraft(); return}
   if(a==="dm_again"){if(!dmDraft) return; dmBuild(dmDraft.d); sheetDmDraft(); return}
   if(a==="dm_no"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; if(!ml) return;
     if(!S.dislike.includes(ml.dish.id)) S.dislike.push(ml.dish.id); commit(false);
@@ -4071,14 +4231,22 @@ document.addEventListener("click",e=>{
   if(a==="dm_cook"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; const rec=ml&&ml.dish;
     sheetCook(rec.name,ml.items,cookInfo({recipe:rec.id,name:rec.name}),"ваша порция"); ctx.back="dm"; return}
   if(a==="dm_rep"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; chQ=""; ctx={s:S.slots.findIndex(sl=>sl.key===ml.key),draft:+b.dataset.i}; sheetChoose(); return}
-  if(a==="dm_ok"){if(!dmDraft||!dmDraft.res) return; dmStore(dmDraft.iso,dmDraft.res); dmDraft=null; closeSheet(); commit(); return}
-  if(a==="dm_reset"){const iso=isoOfDay(+b.dataset.d); delete S.dayMenus[iso]; commit(); return}
+  if(a==="dm_ok"){if(!dmDraft||!dmDraft.res) return; dmStore(dmDraft.iso,dmDraft.res); if(dmDraft.iso===isoToday()){DM(dmDraft.iso).offAt=Math.round(dayOff()); if(S.eaten) delete S.eaten.fitSig} dmDraft=null; closeSheet(); commit(); return}
+  if(a==="dm_more"){const d=b.dataset.d; menuSheet("Меню на "+dateTxt(isoOfDay(+d)),[["dm_make",IC_REPEAT,"Пересобрать","Подобрать другие блюда на этот день",`data-d="${d}"`],["dm_reset",'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',"Обычный рацион","Вернуть блюда из своего рациона",`data-d="${d}"`]]); return}
+  if(a==="dm_reset"){closeSheet(); const iso=isoOfDay(+b.dataset.d); delete S.dayMenus[iso]; commit(); return}
   if(a==="chonly"){ctx.onlyDay=b.dataset.v==="1"; sheetChoose(); return}
   if(a==="choosev"){setVariantFor(ctx.s,+b.dataset.v); closeSheet(); commit(); return}
   if(a==="chooser"){const rec=dishById(b.dataset.r); if(!rec) return;
     if(ctx.draft!=null){const d=dmDraft.d; dmBuild(d,dmRelock(dmDraft.res.meals,ctx.s,rec.id)); ctx={}; sheetDmDraft(); return}
-    const iso=isoOfDay(selDay); if(dmMeal(iso,S.slots[ctx.s].key)){const lock=dmAsLock(iso); lock[S.slots[ctx.s].key]=rec.id;
-      const res=MENU.planDay(menuOpt(selDay,iso,{lock,tries:1})); if(res){dmStore(iso,res); closeSheet(); commit()} return}
+    const iso=isoOfDay(selDay); if(dmMeal(iso,S.slots[ctx.s].key)){const cm=dmMeal(iso,S.slots[ctx.s].key); if(cm.ready){const rb=rdById(cm.ready); if(rb){rb.skip=(rb.skip||[]).concat(iso+"|"+cm.slot)}}
+      const lock=dmAsLock(iso); Object.keys(lock).forEach(k=>{if(String(lock[k]).startsWith("rd:")) delete lock[k]}); lock[S.slots[ctx.s].key]=rec.id;
+      const wasHome=!!DM(iso).home, bad0=wasHome?wkShortDay():null, o=menuOpt(selDay,iso,{lock,tries:1}); o.dishes=o.dishes.concat(dmHsDishes(iso),wasHome?homeDishes():[]);
+      const res=MENU.planDay(o); if(!res) return; const sName=S.slots[ctx.s].name; dmStore(iso,res); if(wasHome) S.dayMenus[iso].home=true; closeSheet();
+      // неделя из запасов: если после замены запасов на какой-то день не хватает — пересобрать дни с него
+      let msg=sName+": блюдо заменено"; const bad=wasHome?wkShortDay():null;
+      if(bad&&bad>iso&&(!bad0||bad<=bad0)){const n=buildWeek("home",isoAdd(bad,-1)); msg+=n?` · дни с ${dateTxt(bad)} пересобраны под запасы`:""}
+      else if(bad===iso) msg+=" · на этот день запасов не хватит";
+      chMsg=msg; commit(); return}
     putRec(ctx.s,rec); closeSheet(); commit(); return}
   if(a==="db_open"){sheetDbDish(b.dataset.id); return}
   if(a==="cook_db"){const d=dishById(b.dataset.id); if(!d) return; const si=S.slots.findIndex(sl=>dishFits(d,sl.key));
@@ -4086,6 +4254,18 @@ document.addEventListener("click",e=>{
   if(a==="cook_v"){const sl=S.slots[+b.dataset.s]; if(!sl) return; const v=mealFor(sl,+b.dataset.d); sheetCook(v.name,v.items.map(it=>[it.pid,it.g]),cookInfo(v),"ваша порция"); return}
   if(a==="db_put"){const si=+b.dataset.s, rec=dishById(b.dataset.id); if(!rec||!S.slots[si]) return; ctx={s:si,onlyDay:true}; putRec(si,rec); closeSheet(); commit(); return}
   if(a==="db_meal"){dbMeal=b.dataset.v; render(); return}
+  if(a==="prep_sort"){prepSort=b.dataset.v; render(); return}
+  if(a==="rd_open"){sheetRd(b.dataset.id); return}
+  if(a==="rd_eat"){rdEat(b.dataset.id,b.dataset.k); closeSheet(); commit(); return}
+  if(a==="rd_minus"){const x=rdById(b.dataset.id); if(x){x.n=Math.max(0,Math.round((x.n-1)*100)/100)} closeSheet(); commit(); return}
+  if(a==="rd_day"){const x=rdById(b.dataset.id); if(x){x.exp=isoAdd(x.exp,1)} commit(); sheetRd(b.dataset.id); return}
+  if(a==="rd_del"){ST().ready=RD().filter(x=>x.id!==b.dataset.id); closeSheet(); commit(); return}
+  if(a==="prep_n"){prepN=+b.dataset.v; sheetPrep(dishById(b.dataset.id)); return}
+  if(a==="prep_fav"){const id=b.dataset.id; S.favRec=(S.favRec||[]).includes(id)?S.favRec.filter(x=>x!==id):(S.favRec||[]).concat(id); commit(); sheetPrep(dishById(id)); return}
+  if(a==="prep_shop"){const d=dishById(b.dataset.id); if(!d) return; const src=d.name+" ×"+prepN; prepCan(d,prepN).miss.forEach(([cid,x])=>shxPush(stockSub(cid)||ensureProd(cid),x,src)); closeSheet(); commit(); return}
+  if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; const sk=prepCan(d,prepN).skip, por=[];
+    d.items.forEach(([cid,g])=>{if(sk.includes(cid)) return; const pid=stockSub(cid,num(g)*prepN)||ensureProd(cid); stTakeGroup(pid,num(g)*prepN,"Приготовил: "+d.name); por.push([pid,num(g)])});
+    rdAdd(d.name,d.id,prepN,por); closeSheet(); commit(); return}
   if(a==="vrename"){const s=S.slots[ctx.s], n=vName.value.trim(); if(n){s.variants[vIdx(s,selDay)].name=n; commit(); sheetVariants()} return}
   if(a==="vall"){const s=S.slots[ctx.s], vi=vIdx(s,selDay); S.schedule.forEach(d=>d[s.key]=vi); commit(); sheetVariants(); return}
   if(a==="vcopy"){const s=S.slots[ctx.s], v=clone(s.variants[vIdx(s,selDay)]); v.name=v.name+" (новый)"; s.variants.push(v); S.schedule[selDay][s.key]=s.variants.length-1; commit(); sheetVariants(); return}
@@ -4105,6 +4285,7 @@ document.addEventListener("click",e=>{
     const back=ctx.back; commit();
     if(back&&back.mode==="day"){ctx={onlyDay:true}; startDayAdd(id)}
     else if(back&&back.mode==="extra"){ctx={mode:"extra",pid:id}; sheetExtraAmount()}
+    else if(back&&back.mode==="stock"){sheetStock(id,!stHas(id))}
     else if(back&&back.mode==="dish"){editDish.items.push({pid:id,g:100}); closeSheet(); render()}
     else if(back){ctx={s:back.s,i:back.i,mode:back.mode}; sheetOptions(id)} else closeSheet();
     return}
@@ -4178,7 +4359,7 @@ const UNDO_ACTS={
   eat:b=>{const k=b.dataset.k, s=S.slots.find(x=>x.key===k); return S.eaten.done.includes(k)?`${s?s.name:"Приём"} отмечен`:"Отметка снята"},
   x_recent:"Добавлено в съеденное", x_addp:"Добавлено в съеденное", x_addm:"Добавлено в съеденное", x_del:"Удалено из съеденного",
   td_w:"Вес записан", w_add:"Вес записан", w_quick:"Вес записан",
-  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:"Блюдо заменено", rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное",
+  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", dm_reset:"Вернул обычный рацион", prep_cooked:"Готово: порции в холодильнике, продукты списаны", rd_eat:"Порция съедена", rd_minus:"Порция убрана", rd_del:"Контейнер убран", prep_shop:"Добавлено в покупки", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:()=>{const m=chMsg||"Блюдо заменено"; chMsg=""; return m}, rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное",
   w_del:"Запись веса удалена", remove:"Продукт убран из приёма", shx_del:"Удалено из списка покупок", shx_sdel:"Набор удалён", st_del:"Убрано из «Дома»",
   t_exdel:"Упражнение удалено", t_delset:"Подход убран", x_quick:"Добавлено в съеденное"
 };
@@ -4380,7 +4561,7 @@ document.addEventListener("click",e=>{const b=e.target.closest('[data-act="tips"
    Что пользователь выбрал для строки чека, запоминается (S.rcMap) и в следующий раз подставляется само. */
 const rcNorm=s=>String(s||"").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/ё/g,"е");
 const rcKey=s=>rcNorm(s).replace(/\d+([.,]\d+)?\s*(kg|g|gr|l|ml|st|stk|er|x)\b/g," ").replace(/[^a-zа-я]+/g," ").trim();
-const RC_SKIP=/^(summe|zwischensumme|zu zahlen|gesamt|total|bar|karte|kartenzahlung|ec[- ]?karte|girocard|visa|mastercard|rueckgeld|gegeben|mwst|ust|netto|brutto|steuer|betrag|eur$|datum|uhrzeit|kasse|bon|beleg|filiale|tse|signatur|lidl|kaufland|rewe|aldi|penny|netto marken|vielen dank|danke|www|tel|steuer-nr|ust-id|kundenbeleg|zahlung|autorisierung|terminal|trace|nr\.|pfandrueckgabe|lidl plus|coupon|punkte|bonus)/;
+const RC_SKIP=/^(summe|zwischensumme|zu zahlen|gesamt|total|bar|karte|kartenzahlung|ec[- ]?karte|girocard|visa|mastercard|rueckgeld|gegeben|mwst|ust|netto|brutto|steuer|betrag|eur$|datum|uhrzeit|kasse|bon|beleg|filiale|tse|signatur|lidl|kaufland|rewe|aldi|penny|netto marken|vielen dank|danke|www|tel|steuer-nr|ust-id|kundenbeleg|zahlung|autorisierung|terminal|trace|nr\.|pfandrueckgabe|lidl plus|coupon|punkte|bonus)(?![a-z])/;
 const rcMoney=s=>num(String(s).replace(",","."));
 function rcParse(text){
   const lines=String(text||"").split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean), items=[], names=[], prices=[];
@@ -4396,11 +4577,21 @@ function rcParse(text){
       if(RC_SKIP.test(nn)) continue;
       if(/^pfand|tasche|tuete|beutel/.test(nn)) continue;
       items.push({raw:nm,price:pr,n:cnt}); continue}
-    if(/^-?\d+[.,]\d{2}\s*(?:[A-Z]{1,2}|\*)?$/.test(ln)){prices.push(rcMoney(ln)); continue}
-    if(!namesDone&&/[A-Za-zÄÖÜäöüß]{3}/.test(ln)&&!RC_SKIP.test(n)&&!/^(pfand|rabatt|preisvorteil)/.test(n)) names.push({raw:ln,n:1});
+    const pm=ln.match(/^(-)?\s*(\d+[.,]\d{2})\s*(?:[A-Z]{1,2}|\*)?$/); if(pm){prices.push((pm[1]?-1:1)*rcMoney(pm[2])); continue}
+    // отдельная строка «1,49 x» (Live Text: цена за штуку) — к предыдущему названию
+    const um=ln.match(/^(\d+[.,]\d{2})\s*[xX×*łŁ]\s*(\d+)?$/); if(um){const last=names[names.length-1]; if(last&&!namesDone){last.unit=rcMoney(um[1]); if(um[2]) last.n=+um[2]} continue}
+    if(!namesDone&&/[A-Za-zÄÖÜäöüß]{3}/.test(ln)&&!RC_SKIP.test(n)&&!/^(pfand|rabatt|preisvorteil|lidl plus|coupon)|tasche|tuete|beutel/.test(n)){
+      let raw=ln, unit=0; const iu=raw.match(/\s(\d+[.,]\d{2})\s*[xX×*łŁ]\s*(\d+)?\s*$/); if(iu){unit=rcMoney(iu[1]); raw=raw.slice(0,iu.index).trim()}
+      names.push({raw,n:1,unit})}
   }
   // Live Text иногда отдаёт названия и цены отдельными столбцами: сшить по порядку
-  if(names.length&&prices.length&&items.length<names.length){const k=Math.min(names.length,prices.length); for(let i=0;i<k;i++) if(names[i].raw!=="__sum") items.push({raw:names[i].raw,price:prices[i],n:names[i].n||1})}
+  // Live Text часто отдаёт названия и цены отдельными столбцами: сшить по порядку.
+  // Отрицательные цены (Rabatt, Preisvorteil) — скидка на предыдущий товар, а не отдельный товар.
+  const nm=names.filter(x=>x.raw!=="__sum");
+  if(nm.length&&prices.length&&items.length<nm.length){let i=0; const col=[];
+    for(const pr of prices){if(pr<0){const last=col[col.length-1]; if(last) last.price=Math.round(Math.max(0,last.price+pr)*100)/100; continue} if(i>=nm.length) break;
+      const x=nm[i++]; let n=x.n||1; if(x.unit>0){const k=pr/x.unit; if(k>=1.5&&Math.abs(k-Math.round(k))<0.05) n=Math.round(k)} col.push({raw:x.raw,price:pr,n})}
+    items.push(...col)}
   return items.filter(x=>x.raw.length>=2);
 }
 // Подсказки: свои продукты и справочник, по совпадению кусков названия (сокращения чека вроде «HAEHN.BRUSTF.»)
@@ -4428,7 +4619,7 @@ function rcRowHtml(it,i){
   const p=it.pid?rcProd(it.pid):null;
   return `<div class="rc-row${it.pid?"":" off"}" data-key="rc${i}"><div class="rc-raw">${esc(it.raw)}<span class="num">${it.price.toFixed(2).replace(".",",")} €</span></div>
     <select class="rc-sel" data-rc="${i}" aria-label="Продукт для строки «${esc(it.raw)}»"><option value="">— не продукт, пропустить —</option>${opts?`<optgroup label="Похоже">${opts}</optgroup>`:""}${mine?`<optgroup label="Мои продукты">${mine}</optgroup>`:""}</select>
-    ${p?`<div class="rc-q"><label class="rc-l">Шт.<input type="number" inputmode="numeric" data-rcn="${i}" value="${it.n}" min="1"></label><label class="rc-l">по, ${unitOf(p)==="ml"?"мл":"г"}<input type="number" inputmode="decimal" data-rcg="${i}" value="${r(it.g)}"></label><label class="rc-l">Цена, €<input type="number" inputmode="decimal" step="0.01" data-rcp="${i}" value="${it.price.toFixed(2)}"></label></div>`:""}</div>`}
+    ${p?`<div class="rc-q"><label class="rc-l">Шт.<input type="number" inputmode="numeric" data-rcn="${i}" value="${it.n}" min="1"></label><label class="rc-l">по, ${unitOf(p)==="ml"?"мл":"г"}<input type="text" inputmode="decimal" autocomplete="off" data-rcg="${i}" value="${r(it.g)}"></label><label class="rc-l">Цена, €<input type="text" inputmode="decimal" autocomplete="off" step="0.01" data-rcp="${i}" value="${it.price.toFixed(2).replace(".",",")}"></label></div>`:""}</div>`}
 function rcRender(){const box=document.getElementById("rcList"); if(!box) return; const L=ctx.rc||[], on=L.filter(x=>x.pid);
   box.innerHTML=L.map(rcRowHtml).join("");
   const sum=on.reduce((a,x)=>a+x.price,0), b=document.getElementById("rcOk"); if(b) b.textContent=on.length?`Готово: ${on.length} в «Дома» · ${sum.toFixed(2).replace(".",",")} €`:"Нечего добавить"}
@@ -4436,7 +4627,7 @@ function rcShow(items){
   const map=S.rcMap||{};
   ctx.rc=items.map(it=>{const k=rcKey(it.raw), cands=rcCands(it.raw), mem=map[k]&&rcProd(map[k])?map[k]:null;
     let pid=mem||(cands[0]&&cands[0].s>=5?cands[0].id:""); if(mem&&!cands.some(c=>c.id===mem)){const p=rcProd(mem); cands.unshift({id:mem,name:p.name,de:deOf(p)||p.de||"",s:99})}
-    const p=pid?rcProd(pid):null, g=it.kg?it.kg*1000:rcPackG(p,it.raw), n=it.kg?1:(it.n||1);
+    const p=pid?rcProd(pid):null, rg=(S.rcG||{})[k], g=it.kg?it.kg*1000:mem&&rg>0?rg:rcPackG(p,it.raw), n=it.kg?1:(it.n||1);
     return {raw:it.raw,price:it.price,n,g,pid,cands,mem:!!mem,kg:!!it.kg}});
   const known=ctx.rc.filter(x=>x.pid).length;
   openSheet("Проверьте чек",`<div class="note">Строк: ${ctx.rc.length}, узнано: ${known}. Поправьте, где продукт угадан неверно; строки «не продукт» пропустятся. Выбор запомнится для следующих чеков.</div>
@@ -4459,7 +4650,7 @@ document.addEventListener("click",e=>{
   if(a==="rc_back"){const t=ctx.rcText||""; sheetReceipt(); ctx.rcText=t; document.getElementById("rcIn").value=t; return}
   if(a==="rc_ok"){const L=(ctx.rc||[]).filter(x=>x.pid); if(!L.length) return; const before=snapState(); S.rcMap=S.rcMap||{}; const sh=SH();
     L.forEach(it=>{const pid=P(it.pid)?it.pid:ensureProd(it.pid), p=P(pid), g=it.n*it.g;
-      S.rcMap[rcKey(it.raw)]=pid; stPut(pid,g,"Чек");
+      S.rcMap[rcKey(it.raw)]=pid; if(!it.kg){S.rcG=S.rcG||{}; S.rcG[rcKey(it.raw)]=it.g} stPut(pid,g,"Чек");
       if(it.price>0&&it.g>0) p.price={eur:Math.round(it.price/it.n*100)/100,g:it.g,t:Date.now()};
       if(shopNeed()[pid]&&!sh.bought[pid]) sh.bought[pid]=g});
     const tot=L.reduce((a,x)=>a+num(x.price),0); if(tot>0){S.spend=(S.spend||[]).slice(-300); S.spend.push({iso:isoToday(),sum:Math.round(tot*100)/100,n:L.length})}
@@ -4491,6 +4682,8 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="exp_hide"){ST().expHide=isoToday(); commit(); return}
   if(a==="ck_open"){sheetCheck(); return}
+  if(a==="st_scan"){sheetStockScan(); return}
+  if(a==="st_prod"){const id=b.dataset.id; ctx={back:{mode:"stock"}}; sheetProduct(id); ctx.back={mode:"stock"}; return}
   if(a==="ck_set"){const id=b.dataset.id, v=b.dataset.v; if(v==="keep") delete ctx.chk[id]; else ctx.chk[id]=v;
     b.parentNode.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b)); const n=Object.keys(ctx.chk).length; document.getElementById("ckOk").textContent=n?`Готово · изменить ${n}`:"Готово"; return}
   if(a==="ck_ok"){const ch=ctx.chk||{}, ids=Object.keys(ch); if(!ids.length){closeSheet(); return} const before=snapState();
@@ -4532,19 +4725,156 @@ function weekSumHtml(){
     <button class="lnk" data-act="td_go" data-m="body" data-t="analytics">Подробнее в «Обзоре»</button></section>`}
 document.addEventListener("click",e=>{const b=e.target.closest('[data-act="wks_hide"]'); if(!b||!S) return; S.wkSeen=lastWeek()[0]; commit()});
 
+/* ==================== ВНЕ ПЛАНА → ПОДГОНКА ОСТАВШИХСЯ ПРИЁМОВ ==================== */
+/* Если сегодня съедено что-то вне плана (или порция больше/меньше), граммы ещё не съеденных приёмов
+   пересчитываются так, чтобы день сошёлся с планом. Белковые продукты урезаются меньше всего.
+   Хранится в S.eaten.fit {slot:{pid:множитель}} и живёт только сегодня, рацион не меняется. */
+const isProtItem=it=>{const p=P(it.pid); return p&&num(p.kcal)>0&&num(p.p)*4/num(p.kcal)>=0.35};
+const kcalOf=items=>sumItems(items)[0];
+function fitG(pid,g){const p=P(pid); if(p&&p.pieceG&&unitOf(p)==="pc"){const n=Math.round(g/p.pieceG); return n*p.pieceG} return Math.round(g/5)*5}
+// насколько день ушёл от плана: вне плана + разница съеденных приёмов с их планом
+function dayOff(){ensureToday(); let off=extrasToday().reduce((a,x)=>a+exMac(x)[0],0);
+  S.slots.filter(s=>S.eaten.done.includes(s.key)).forEach(s=>{off+=kcalOf(mealFor(s,todayIdx).items)*partOf(s.key)-kcalOf(mealBase(s,todayIdx).items)}); return off}
+function autoFit(){
+  if(!S||!S.slots) return; ensureToday(); const E=S.eaten;
+  const sig=JSON.stringify([extrasToday().map(x=>r(exMac(x)[0])),E.part||{},E.done,todayIdx,(DM(isoToday())||{}).created||0]); if(E.fitSig===sig) return; E.fitSig=sig;
+  const fit=E.fit||{}, keep={};
+  S.slots.forEach(s=>{if(E.done.includes(s.key)&&fit[s.key]) keep[s.key]=fit[s.key]}); // съеденное уже не трогаем
+  E.fit=keep;
+  const off=dayOff()-num((DM(isoToday())||{}).offAt);
+  const rem=S.slots.filter(s=>!E.done.includes(s.key)&&!(dmMeal(isoToday(),s.key)||{}).ready).map(s=>({s,items:mealBase(s,todayIdx).items})).filter(x=>x.items.length);
+  if(Math.abs(off)<60||!rem.length){if(!Object.keys(E.fit).length) delete E.fit; return}
+  const all=rem.flatMap(x=>x.items), B=kcalOf(all), Pk=kcalOf(all.filter(isProtItem)), Ok=B-Pk; if(B<=0) return;
+  const goal=Math.max(B*0.2,B-off);
+  let fp=off>0?Math.max(0.8,1-off/B*0.5):Math.min(1.25,1-off/B*0.5), fo=Ok>0?(goal-Pk*fp)/Ok:1;
+  if(Ok<=0){fp=goal/Pk; fo=1}
+  fo=Math.min(1.8,Math.max(0.15,fo)); fp=Math.min(1.5,Math.max(0.5,fp));
+  rem.forEach(({s,items})=>{const m={}; items.forEach(it=>{const f=isProtItem(it)?fp:fo, g=num(it.g); if(g>0){let ng=g*f; const cap=maxGOf(it.pid); if(f>1&&ng>Math.max(cap,g)) ng=Math.max(cap,g); m[it.pid]=Math.max(0,fitG(it.pid,ng))/g}}); E.fit[s.key]=m}); // при увеличении — не выше разумной порции
+  E.fitOff=Math.round(off);
+}
+const fitOn=k=>!!(S.eaten&&S.eaten.date===dateKey&&S.eaten.fit&&S.eaten.fit[k]&&!S.eaten.done.includes(k));
+function fitNote(){ensureToday(); const E=S.eaten; if(!E.fit||!S.slots.some(s=>fitOn(s.key))) return "";
+  return `<div class="hint fitnote">${E.fitOff>0?`Вне плана съедено ≈ ${r(E.fitOff)} ккал сверх плана`:`Съедено на ≈ ${r(-E.fitOff)} ккал меньше плана`} — граммы оставшихся приёмов на сегодня подогнаны, чтобы день сошёлся. Белок урезается меньше всего.</div>`}
+
+/* ==================== ПРОПУСТИЛ / СЪЕЛ ДРУГОЕ ==================== */
+function sheetSkip(k){const sl=S.slots.find(x=>x.key===k); if(!sl) return;
+  openSheet(esc(sl.name)+": не по плану",`<div class="cells sheet-cells">
+    <button class="cell-m" data-act="sk_other" data-k="${esc(k)}"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${IC_PLUS}</svg></span><span class="w"><span class="n">Съел другое</span><span class="h">Запишите, что съели вместо этого приёма</span></span></button>
+    <button class="cell-m" data-act="sk_skip" data-k="${esc(k)}"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span class="w"><span class="n">Пропустил</span><span class="h">Ничего не ел, остальные приёмы станут больше</span></span></button>
+    <button class="cell-m" data-act="eat_part" data-k="${esc(k)}"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/></svg></span><span class="w"><span class="n">Съел другую порцию</span><span class="h">Половину, больше, вдвое</span></span></button></div>`)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="sk_open"){sheetSkip(b.dataset.k); return}
+  if(a==="sk_skip"){const before=snapState(); setPart(b.dataset.k,0); closeSheet(); commit(); offerUndo(before,"Приём пропущен"); return}
+  if(a==="sk_other"){const k=b.dataset.k; const before=snapState(); setPart(k,0); commit(); offerUndo(before,"Приём заменён"); sheetExtra(); ctx.instead=k; return}
+});
+
+/* ==================== СКАН ШТРИХКОДА → СРАЗУ В «ДОМА» ==================== */
+function sheetStockScan(){
+  openSheet("Скан в «Дома»",`<div class="note">Наведите камеру на штрихкод. Если продукт уже есть у вас, сразу откроется количество. Если нет, найдём его в базе и создадим.</div>${scanBlock()}`);
+  ctx={mode:"stscan"}; startScan();
+}
+async function stScanCode(code){
+  code=String(code||"").replace(/\D/g,""); if(code.length<8){scanMsg("Код слишком короткий: нужно 8–13 цифр под штрихкодом.",true); return}
+  const own=S.products.find(p=>p.code===code); if(own){sheetStock(own.id,true); return}
+  if(!STANDALONE){scanMsg("Поиск по штрихкоду работает в версии приложения на GitHub.",true); return}
+  scanMsg("Ищу продукт в базе…");
+  let x=null; try{x=await lookupBarcode(code)}catch(e){}
+  if(!document.getElementById("scanMsg")||ctx.mode!=="stscan") return; // окно уже закрыли
+  if(x&&x.kcal!=null&&x.name){const id="p"+Date.now().toString(36);
+    const pr={id,name:x.name,kcal:Math.round(num(x.kcal)),p:r1(x.p)===""?0:num(r1(x.p)),f:r1(x.f)===""?0:num(r1(x.f)),c:r1(x.c)===""?0:num(r1(x.c)),code};
+    const q=String(x.qty||"").match(/(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml)\b/i); if(q){const v=num(q[1]), gg=/kg|^l$/i.test(q[2])?v*1000:v; if(gg>0) pr.packG=gg}
+    S.products.push(pr); commit(); sheetStock(id,true); const qd=document.getElementById("stQ"); if(qd&&pr.packG) qd.value=pr.packG;
+    return}
+  ctx={back:{mode:"stock"}}; sheetProduct(null); const c=document.getElementById("pfCode"); if(c) c.value=code;
+  scanMsg(x?"Продукт найден, но без КБЖУ. Впишите с упаковки, и он сразу попадёт в «Дома».":"В базе такого нет. Впишите название и КБЖУ с упаковки: в следующий раз найдётся сразу.",true);
+}
+const onCode=code=>ctx.mode==="stscan"?stScanCode(code):fillFromCode(code);
+
+/* ==================== МЕНЮ НА ДЕНЬ ТОЛЬКО ИЗ ЗАПАСОВ ==================== */
+let dmHome=false;
+// из запасов: всё обязательное есть, и без недостающих мелочей блюдо остаётся белковым (не «рис с овощами» вместо масалы)
+function homeProtOk(d,have){have=have||homeOf; const its=d.items.filter(([cid,g])=>num(g)<=8||have(cid)>=num(g)*0.5); const m=recMac({items:its}); return m[0]>0&&m[1]*4>=m[0]*(d.m==="b"||d.m==="s"?0.15:0.2)}
+const homeDish=d=>d.items.every(([cid,g])=>!isEss(cid,g,d.items)||homeOf(cid)>=num(g)*0.6)&&homeProtOk(d);
+
+/* ==================== БЛЮДА ПРЯМО ИЗ ЗАПАСОВ ==================== */
+/* В рецептах базы почти всегда есть овощи, соус и т. п. Если дома только «курица, рис, творог, яйца»,
+   из базы мало что собирается. Поэтому из запасов собираются простые сочетания:
+   белок + гарнир (+ овощи, масло), творог/скир + овсянка/фрукты, яйца + тост и т. д.
+   Граммы потом подбирает тот же подборщик меню под норму. */
+// Разумный потолок продукта в одном приёме: чтобы подбор граммов не выдавал «скир 470 г» или «6 яиц»
+const MAXG={dairy:300,egg:180,ham:120,bread:110,meat:260,carb:130,oats:100,fruit:200,oil:15,veg:350};
+function maxGOf(cid){const p=P(cid)||srcOf(cid); if(!p) return Infinity; const n=ruOf(p).toLowerCase(); if(/картоф/.test(n)) return 450; if(/тортил|лаваш|пита/.test(n)) return 130; if(/вареник|пельмен/.test(n)) return 300; return MAXG[homeRole(cid)]||Infinity}
+// лимит на весь день: яиц не больше 4, творога/скира 500 г и т. д.
+const DAYMAXG={egg:240,dairy:500,ham:150,bread:230,oats:120,oil:30};
+function dayMaxGOf(cid){const p=P(cid)||srcOf(cid); if(p&&/картоф/.test(ruOf(p).toLowerCase())) return 600; return DAYMAXG[homeRole(cid)]||Infinity}
+function homeRole(id){const p=P(id)||srcOf(id); if(!p) return ""; const n=ruOf(p).toLowerCase(), cat=catOfP(p);
+  if(/протеин(?!ов)|whey/.test(n)) return "";
+  if(/творог|кварк|скир|йогурт|кефир|frischk|tvorog/.test(n)) return "dairy";
+  if(/яйц/.test(n)&&!/белок/.test(n)) return "egg";
+  if(/ветчин|колбас|грудинк|салями/.test(n)) return "ham";
+  if(/масло(?! арах)|oil/.test(n)) return "oil";
+  if(/томатн|арахис/.test(n)) return "";
+  if(/рис|паст[аы](?![а-яё])|макарон|спагетти|пенне|греч|картоф|булгур|кускус|киноа|лапш|вареник|пельмен/.test(n)) return "carb";
+  if(/хлеб|тост|тортил|лаваш|булк/.test(n)) return "bread";
+  if(/овся|хлопь|гранол|мюсли/.test(n)) return "oats";
+  if(/банан|ягод|яблок|груш|апельс|киви|фрукт/.test(n)) return "fruit";
+  if(/огур|помид|брокк|овощ|капуст|морков|перец|кабач|салат|шпинат|фасол|горош|кукуруз|лук/.test(n)||/Овощ/.test(cat)) return /лук/.test(n)?"":"veg";
+  if(cat==="Белок"||/курин|индей|свин|говя|фарш|тунец|лосос|минтай|кревет|рыб|филе|шея/.test(n)) return "meat";
+  return "";
+}
+function homeDishes(){
+  const ids=Object.keys(ST().items).filter(id=>P(id)&&stG(id)>0&&!ST().excl.includes(id)&&!nbSet().has(id));
+  const by={}; ids.forEach(id=>{const r=homeRole(id); if(r)(by[r]=by[r]||[]).push(id)});
+  const nm=id=>ruOf(P(id)).split(" (")[0], lo=id=>{const t=nm(id); return t.charAt(0).toLowerCase()+t.slice(1)}, out=[];
+  const add=(m,items,name)=>{const its=items.filter(Boolean); out.push({id:"hs:"+m+":"+its.map(x=>x[0]).join("+"),home:true,m,t:20,name,items:its})};
+  const meat=by.meat||[], carb=(by.carb||[]).concat(by.carb?[]:by.bread||[]), veg=by.veg||[], oil=(by.oil||[])[0], dairy=by.dairy||[], egg=(by.egg||[])[0], ham=(by.ham||[])[0], bread=(by.bread||[])[0], oats=(by.oats||[])[0], fruit=by.fruit||[];
+  let vi=0; const nextVeg=()=>veg.length?veg[vi++%veg.length]:null;
+  // обед и ужин: белок + гарнир (+ овощи)
+  meat.forEach(mt=>{ (carb.length?carb:[null]).forEach(cb=>{const v=nextVeg();
+    add("l",[[mt,170],cb?[cb,homeRole(cb)==="bread"?80:75]:null,v?[v,150]:null,oil?[oil,8]:null],nm(mt)+(cb?" · "+lo(cb):"")+(v?", "+lo(v):""));
+    if(meat.length*Math.max(1,carb.length)<4) add("d",[[mt,160],cb?[cb,homeRole(cb)==="bread"?70:65]:null,v?[v,150]:null,oil?[oil,8]:null],nm(mt)+(cb?" и "+lo(cb):"")+(v?", "+lo(v):"")+" на ужин")})});
+  if(egg){add("d",[[egg,180],ham?[ham,50]:null,bread?[bread,60]:null,(()=>{const v=nextVeg(); return v?[v,120]:null})()],"Омлет"+(ham?" с ветчиной":"")+(bread?" · "+lo(bread):""));}
+  // завтрак
+  dairy.forEach(dr=>{ if(oats) add("b",[[dr,200],[oats,50],fruit[0]?[fruit[0],80]:null],nm(dr)+" · "+lo(oats)+(fruit[0]?", "+lo(fruit[0]):""));
+    fruit.forEach(f=>add("b",[[dr,250],[f,120]],nm(dr)+" · "+lo(f)));
+    if(bread) add("b",[[dr,180],[bread,60]],nm(dr)+" · "+lo(bread)) });
+  if(egg&&!bread&&oats) add("b",[[egg,120],[oats,50],fruit[0]?[fruit[0],80]:null],"Яйца и "+lo(oats)+(fruit[0]?", "+lo(fruit[0]):""));
+  if(egg) add("b",[[egg,120],bread?[bread,60]:null,ham?[ham,40]:null],"Яйца"+(ham?", ветчина":"")+(bread?" · "+lo(bread):""));
+  if(oats&&!dairy.length) add("b",[[oats,70],fruit[0]?[fruit[0],100]:null],nm(oats)+(fruit[0]?" · "+lo(fruit[0]):""));
+  // перекус
+  dairy.forEach(dr=>add("s",[[dr,200],fruit[0]?[fruit[0],100]:null],nm(dr)+(fruit[0]?" и "+lo(fruit[0]):" на перекус")));
+  if(ham&&bread) add("s",[[ham,60],[bread,50]],"Бутерброд: "+lo(ham)+", "+lo(bread));
+  if(egg) add("s",[[egg,120]],"Яйца варёные");
+  return out.filter(d=>d.items.length);
+}
+
 /* ==================== НЕДЕЛЯ: МЕНЮ → ПОКУПКИ ==================== */
 /* Меню на 7 дней из базы. Упаковки переиспользуются: что осталось от пачки в понедельник, идёт в блюда следующих дней.
    Хранится как обычные меню на день (S.dayMenus), поэтому список покупок и «Рацион» подхватывают его сами. */
 const wkIsos=()=>[0,1,2,3,4,5,6].map(k=>isoAdd(isoToday(),k));
 const wkMenuDays=()=>wkIsos().filter(iso=>DM(iso)).length;
 const ownPrice=p=>p&&p.price&&num(p.price.eur)>0&&num(p.price.g)>0?num(p.price.eur)/num(p.price.g)*1000:0;
-function buildWeek(eco){
+function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false||mode==null) mode="var"; const eco=mode==="eco", home=mode==="home", HD=home?homeDishes():[]; let fromHome=0, slotsAll=0, fullDays=0, okDays=0, noB=0;
   // виртуальные запасы по id справочника: что дома сейчас
-  const vs={}; Object.keys(ST().items).forEach(id=>{const p=P(id); if(p) vs[p.catId||id]=(vs[p.catId||id]||0)+stG(id)});
+  const vs={}; Object.keys(ST().items).forEach(id=>{if(P(id)) vs[vkOf(id)]=(vs[vkOf(id)]||0)+stG(id)});
   ensureToday(); let n=0; const bought=new Set(Object.keys(vs).filter(k=>vs[k]>0));
-  let prev=[];
+  let prev=[], prev2=[];
   wkIsos().forEach((iso,k)=>{
+    if(after&&iso<=after){const dm=DM(iso); if(dm){wkUse(iso).forEach(([pid,g])=>{const kk=vkOf(pid); vs[kk]=Math.max(0,(vs[kk]||0)-g)}); prev2=prev; prev=dm.meals.map(m=>m.dish)} return}
     const d=wdOf(iso), o=menuOpt(d,iso,{home:cid=>(vs[cid]||0)+(eco&&bought.has(cid)?1e4:0)});
+    if(home){ // только из того, что дома: блюда, на которые хватает остатков; разные блюда день ко дню
+      slotsAll+=o.slots.length; const T0=o.T.kcal, nSl=o.slots.length; const vk=vkOf, left=7-k, qt=cid=>{const v=vs[vk(cid)]||0; return left<=1?v:Math.min(v,v/left*1.25)}, // доля запасов на день: чтобы к концу недели хватило на завтраки
+        can=dd=>dd.items.every(([cid,g])=>!isEss(cid,g,dd.items)||qt(cid)>=num(g)*0.6)&&homeProtOk(dd,qt);
+      o.home=qt; o.dayMaxG=cid=>Math.min(dayMaxGOf(cid),Math.max(qt(cid),1)); o.dishes=o.dishes.concat(HD).filter(can); o.recent=prev;
+      let res=MENU.planDay(o); if(!res||res.meals.length<o.slots.length){o.recent=[]; res=MENU.planDay(o)||res}
+      if(res&&res.meals.length<o.slots.length){const ok=o.slots.filter(sl=>res.meals.some(m=>m.key===sl.key)), sh=ok.reduce((x,sl)=>x+sl.share,0); if(ok.length&&sh>0){o.T=Object.assign({},o.T,{kcal:o.T.kcal*sh,p:o.T.p*sh,f:o.T.f*sh}); o.slots=ok.map(sl=>Object.assign({},sl,{share:sl.share/sh})); res=MENU.planDay(o)||res}}
+      if(!res||!res.meals.length) return; prev2=prev; prev=res.meals.map(ml=>ml.dish.id); fromHome+=res.meals.length; if(res.meals.length>=nSl) fullDays++; else noB++;
+      // порцию не больше, чем осталось дома (подбор граммов мог её увеличить)
+      res.meals=res.meals.filter(ml=>{const mn=MENU.macOf?ml.items.slice().sort((x,y)=>{const px=srcOf(x[0]), py=srcOf(y[0]); return (py?py.p*y[1]:0)-(px?px.p*x[1]:0)})[0]:null; if(mn&&mn[1]>8&&(vs[vk(mn[0])]||0)<mn[1]*0.5) return false;
+        ml.items=ml.items.map(([cid,g])=>{const k=vk(cid), have=vs[k]||0; if(g>have&&(g>8||have<=0)){const p=srcOf(cid); g=Math.max(0,p?Math.min(have,snapG(p,have)):have)} vs[k]=Math.max(0,have-g); return [cid,g]}).filter(([,g])=>g>0); return ml.items.length>0});
+      if(!res.meals.length) return;
+      if(res.meals.reduce((t,ml)=>t+ml.items.reduce((x,[cid,g])=>{const p=srcOf(cid); return x+(p?p.kcal*g/100:0)},0),0)>=T0*0.9) okDays++;
+      dmStore(iso,res); S.dayMenus[iso].home=true; n++; return}
     if(eco){o.budget="cheap"; o.recent=prev; // экономно: повторять можно, но не день в день; новых продуктов — минимум
       if(k>0){const nw=dd=>dd.items.filter(([cid,g])=>g>15&&!bought.has(cid)).length;
         for(const thr of [1,2]){const f=o.dishes.filter(dd=>nw(dd)<=thr); if(o.slots.every(sl=>f.filter(dd=>o.fits(dd,sl.key)).length>=3)){o.dishes=f; break}}}}
@@ -4554,8 +4884,24 @@ function buildWeek(eco){
       if(have>=g){vs[cid]=have-g; return}
       const p=srcOf(cid), bp=p?buyPlan(p,g-have):null; vs[cid]=Math.max(0,have+(bp?bp.g:g-have)-g)}));
     dmStore(iso,res); n++});
+  buildWeek.last=home?{fromHome,slotsAll,fullDays,okDays,noB}:null;
   return n}
 document.addEventListener("change",e=>{const t=e.target; if(!t||!S||(t.id!=="shEur"&&t.id!=="shEurG")) return; const p=P(ctx.shId); if(!p) return; priceRead(p,"sh"); commit()});
+// ключ запаса: id справочника, если продукт к нему привязан
+function vkOf(id){return grpKey(id)}
+// что съест из запасов меню дня (сегодня — без уже отмеченных приёмов), кроме приёма skip
+function wkUse(iso,skip){const dm=DM(iso); if(!dm) return []; const done=iso===isoToday()?S.eaten.done:[];
+  return dm.meals.filter(m=>m.slot!==skip&&!done.includes(m.slot)&&!m.ready).flatMap(m=>m.items.map(it=>[it.pid,num(it.g)]))}
+// сколько продукта останется на этот приём, если остальная неделя съест своё
+function wkLeft(iso,skip){const vs={}; Object.keys(ST().items).forEach(id=>{const k=vkOf(id); vs[k]=(vs[k]||0)+stG(id)});
+  wkIsos().forEach(i=>{if(i<isoToday()) return; wkUse(i,i===iso?skip:null).forEach(([pid,g])=>{const k=vkOf(pid); vs[k]=(vs[k]||0)-g})}); return vs}
+// первый день недели, где запасов уже не хватает на меню (после замены блюда)
+function wkShortDay(){const vs={}; Object.keys(ST().items).forEach(id=>{const k=vkOf(id); vs[k]=(vs[k]||0)+stG(id)});
+  for(const iso of wkIsos()){const dm=DM(iso); if(!dm||!dm.home) continue; let bad=false;
+    wkUse(iso).forEach(([pid,g])=>{const k=vkOf(pid), have=vs[k]||0; if(g>8&&have<g*0.85) bad=true; vs[k]=have-g}); if(bad) return iso}
+  return null}
+// режим меню на неделю: из запасов / экономно / разнообразно (старое поле wkEco тоже понимаем)
+function wkMode(){const sh=SH(), m=sh.wkMode||(sh.wkEco===false?"var":"eco"); return m==="home"&&!Object.keys(ST().items).some(id=>stG(id)>0)?"eco":m}
 function wkReset(){wkIsos().forEach(iso=>{if(iso===isoToday()&&DM(iso)&&DM(iso).meals.some(m=>S.eaten.done.includes(m.slot))) return; delete S.dayMenus[iso]})}
 // Сколько стоит купить: по своим ценам, если вписаны, иначе по средним
 function shopCost(rows){let sum=0, own=0, any=0; rows.forEach(([id,g])=>{const k=priceOf(id); if(!(k>0)||!(g>0)) return; any++; if(ownPrice(findOwn(id)||P(id))) own++; sum+=k*g/1000}); return {sum,own,any}}
@@ -4563,8 +4909,8 @@ function weekCard(toBuy,st){
   const n=wkMenuDays(), cost=shopCost(toBuy.map(([id])=>[id,(st[id].bp||{}).g||0]));
   const costTxt=cost.sum>0?`≈ ${cost.sum.toFixed(2).replace(".",",")} €${cost.own<cost.any?` <small>${cost.own?"часть по средним ценам":"по средним ценам"}</small>`:""}`:"";
   return `<section class="card wk" data-key="wk"><div class="wk-top"><div><span class="eyebrow">Неделя</span><div class="nm-t">${n?`Меню на ${n} ${plural(n,["день","дня","дней"])}`:"По вашему рациону"}</div></div>${costTxt?`<div class="wk-cost num">${costTxt}</div>`:""}</div>
-    <div class="sub">${n?"Список ниже — под это меню. Начатые пачки идут в блюда следующих дней.":"Список ниже — ваш рацион на 7 дней минус то, что дома. Или соберите новое меню из базы блюд."}</div>
-    <div class="seg" data-seg="wkmode"><button data-act="wk_mode" data-v="1" aria-pressed="${SH().wkEco!==false}">Экономно</button><button data-act="wk_mode" data-v="0" aria-pressed="${SH().wkEco===false}">Разнообразно</button></div>
+    <div class="sub">${n?(wkMode()==="home"?"Меню собрано из того, что дома; блюда не повторяются день в день. Чего не хватит, видно в списке ниже.":"Список ниже — под это меню. Начатые пачки идут в блюда следующих дней."):"Список ниже — ваш рацион на 7 дней минус то, что дома. Или соберите новое меню из базы блюд."}</div>
+    <div class="seg" data-seg="wkmode">${Object.keys(ST().items).some(id=>stG(id)>0)?`<button data-act="wk_mode" data-v="home" aria-pressed="${wkMode()==="home"}">Из запасов</button>`:""}<button data-act="wk_mode" data-v="eco" aria-pressed="${wkMode()==="eco"}">Экономно</button><button data-act="wk_mode" data-v="var" aria-pressed="${wkMode()==="var"}">Разнообразно</button></div>
     <div class="grid2">${n?`<button class="btn block" data-act="wk_view">Посмотреть меню</button><button class="btn block" data-act="wk_build">Пересобрать</button>`:`<button class="btn primary block" data-act="wk_build">Меню на неделю</button><button class="btn block" data-act="td_go" data-m="food" data-t="day">Мой рацион</button>`}</div>
     <button class="lnk" data-act="ck_open">Перед покупками: проверить, что дома</button>${n?`<button class="lnk" data-act="wk_reset">Вернуть мой рацион</button>`:""}<div id="wkMsg"></div></section>`}
 function sheetWeek(){
@@ -4578,9 +4924,9 @@ function sheetWeek(){
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="wk_build"){const m=document.getElementById("wkMsg"); if(wkMenuDays()&&!b.dataset.ok){if(m) m.innerHTML=`<div class="hint warn">Собрать меню на неделю заново? Текущее меню на эти дни заменится.</div><button class="btn primary block" data-act="wk_build" data-ok="1">Да, пересобрать</button>`; return}
-    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(SH().wkEco!==false); commit(); offerUndo(before,n?"Меню на неделю собрано":"Не получилось собрать меню"); if(n) sheetWeek()},30); return}
+    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(wkMode()); commit(); const L=buildWeek.last; offerUndo(before,L?(L.fromHome?`Запасов хватит на ${L.okDays} из 7 дней`+(L.noB?` · ${L.noB} ${plural(L.noB,["день","дня","дней"])} без отдельного приёма`:""):"Из запасов меню не собрать"):n?"Меню на неделю собрано":"Не получилось собрать меню"); if(n) sheetWeek()},30); return}
   if(a==="wk_view"){sheetWeek(); return}
-  if(a==="wk_mode"){SH().wkEco=b.dataset.v==="1"; commit(); return}
+  if(a==="wk_mode"){const v=b.dataset.v; SH().wkMode=v; SH().wkEco=v!=="var"; commit(); return}
   if(a==="wk_day"){closeSheet(); mode="food"; tab="day"; selDay=+b.dataset.d; render(); window.scrollTo(0,0); return}
   if(a==="wk_reset"){const before=snapState(); wkReset(); commit(); offerUndo(before,"Вернулся ваш рацион"); return}
   if(a==="sh_all"){const sh=SH(), ah=needAhead(7), before=snapState(); let n=0;
@@ -4708,7 +5054,7 @@ function viewOnboard(){
   const head=(t,s)=>`<header class="toprow ob-h"><div><div class="eyebrow">Шаг ${st+1} из 4</div><h1>${t}</h1></div></header>${s?`<p class="ob-lead">${s}</p>`:""}`;
   const pick=(act,v,t,sub,on)=>`<button class="prow ob-opt" data-act="${act}" data-v="${v}" aria-pressed="${on}"><span class="w"><span class="n">${t}</span>${sub?`<span class="h">${sub}</span>`:""}</span><span class="ob-mark" aria-hidden="true">${on?"✓":""}</span></button>`;
   const segB=(k,opts,cur)=>`<div class="seg" data-seg="ob_${k}">${opts.map(([v,l])=>`<button data-act="ob_set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join("")}</div>`;
-  const fld=(id,lbl,val,step,ph,min,max)=>`<div class="field"><label for="${id}">${lbl}</label><input id="${id}" type="number" inputmode="decimal" step="${step}" min="${min}" max="${max}" value="${esc(o.raw&&o.raw[id]!=null?o.raw[id]:o.body?val:"")}" placeholder="${ph}"></div>`;
+  const fld=(id,lbl,val,step,ph,min,max)=>`<div class="field"><label for="${id}">${lbl}</label><input id="${id}" type="text" inputmode="decimal" autocomplete="off" step="${step}" min="${min}" max="${max}" value="${esc(o.raw&&o.raw[id]!=null?o.raw[id]:o.body?val:"")}" placeholder="${ph}"></div>`;
   const msg=`<div id="obMsg" role="alert"></div>`;
   if(st===0) return top+(many?"":`<div class="ob-brand"><img src="icon-192.png" alt="" width="72" height="72"><div><b>RATIO</b><span>Build Your Balance</span></div></div>`)+head(many?"Новый аккаунт":"Добро пожаловать","Пара вопросов, и приложение посчитает вашу норму калорий и БЖУ. Займёт минуту.")+
     `<div class="field"><label for="obName">Как вас называть</label><input id="obName" autocomplete="given-name" value="${esc(o.named?acc.name:(o.name||""))}" placeholder="Имя"></div>
@@ -4718,7 +5064,7 @@ function viewOnboard(){
   if(st===1) return top+head("О себе","Нужно для расчёта расхода калорий. Данные остаются на телефоне.")+
     `<section class="card"><span class="flabel">Пол</span>${segB("sex",[["m","Мужчина"],["f","Женщина"]],p.sex)}
     <div class="grid2">${fld("obAge","Возраст",p.age,"1","лет",12,100)}${fld("obH","Рост, см",p.height,"1","см",120,230)}</div>
-    <div class="grid2">${fld("obW","Вес, кг",p.weight,"0.1","кг",30,300)}<div class="field"><label for="obBf">Жир, %</label><input id="obBf" type="number" inputmode="decimal" step="0.5" value="${esc(o.raw&&o.raw.obBf!=null?o.raw.obBf:o.body?p.bf:"")}" placeholder="не обязательно"></div></div></section>${msg}
+    <div class="grid2">${fld("obW","Вес, кг",p.weight,"0.1","кг",30,300)}<div class="field"><label for="obBf">Жир, %</label><input id="obBf" type="text" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(o.raw&&o.raw.obBf!=null?o.raw.obBf:o.body?p.bf:"")}" placeholder="не обязательно"></div></div></section>${msg}
     <button class="btn primary block ob-next" data-act="ob_next">Далее</button>`;
   if(st===2) return top+head("Активность","Сколько вы двигаетесь в обычный день, без тренировок.")+
     `<div class="grp">Шаги</div><section class="card cells">${OB_STEPS.map(([v,t,s])=>pick("ob_steps",v,t,s,num(p.steps)===v)).join("")}</section>
