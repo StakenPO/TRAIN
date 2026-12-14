@@ -163,6 +163,58 @@ const DISHES=[
 ];
 
 
+
+// Названия: [по-русски, как на упаковке в немецком магазине, что это и где лежит — для непривычных]
+const NAMES={
+ chicken:["Куриное филе","Hähnchenbrustfilet"], c_turkey:["Филе индейки","Putenbrustfilet"],
+ c_quark:["Обезжиренный кварк","Magerquark","Нежирный творог без зёрен, густой как сметана. В молочном отделе рядом с йогуртами, пачки 250 и 500 г."],
+ c_skyr:["Скир","Skyr natur","Густой исландский йогурт с большим количеством белка. В молочном отделе рядом с йогуртами."],
+ tvorog:["Творог 2,5%","Tvorog (Dovgan)","Русский творог. На полке с русскими продуктами Dovgan в Kaufland, Rewe и Edeka."],
+ c_eggwhite:["Жидкий яичный белок","Eiklar","Белок без желтков в бутылке. В холодильнике рядом с яйцами."],
+ tuna:["Тунец в собственном соку","Thunfisch Naturale"], c_pollock:["Минтай","Seelachsfilet (TK)","Белая рыба, филе в морозильном отделе."],
+ c_shrimp:["Креветки","Garnelen (TK)"], c_beef5:["Говяжий фарш 5%","Rinderhackfleisch, 5 % Fett"], egg:["Яйца","Eier, Größe M"],
+ c_salmon:["Лосось","Lachsfilet (TK)"], c_whey:["Сывороточный протеин","Whey Protein","Порошок для коктейлей. В отделе спортивного питания в Kaufland и Lidl."],
+ c_milk:["Молоко 3,5%","Vollmilch 3,5 %"], rice:["Рис жасмин","Jasminreis"], c_potato:["Картофель","Kartoffeln, festkochend"],
+ c_oats:["Овсяные хлопья","Haferflocken, zart"], penne:["Макароны пенне","Penne"],
+ c_buckwheat:["Гречка","Buchweizen","Продаётся неподжаренной, светлой. На полке с крупами или с русскими продуктами."],
+ c_beans:["Фасоль консервированная","Kidneybohnen (Dose)"], c_ricecake:["Рисовые хлебцы","Reiswaffeln"], c_granola:["Гранола","Knuspermüsli"],
+ veg:["Овощная смесь замороженная","Gemüsemischung (TK)"], c_broccoli:["Брокколи","Brokkoli (TK)"], c_cucumber:["Огурцы и помидоры","Gurken, Tomaten"],
+ c_berries:["Ягоды замороженные","Beerenmischung (TK)"], c_apple:["Яблоки","Äpfel"], c_banana:["Бананы","Bananen"], c_dates:["Финики","Datteln"],
+ oil:["Масло растительное","Rapsöl"], c_pb:["Арахисовая паста","Erdnussbutter"], c_nuts:["Миндаль","Mandeln"],
+ c_cheese_light:["Сыр лёгкий","Gouda leicht"], c_mackerel:["Скумбрия копчёная","Makrele, geräuchert"],
+ c_passata:["Томатная пассата","Passierte Tomaten","Протёртые помидоры без кожицы, как густой соус. В пачках или бутылках у консервов."],
+ bread:["Хлеб тост","Buttertoast"], ham:["Ветчина","Kochschinken"], c_turkeyham:["Ветчина из индейки","Putenbrust, Aufschnitt"],
+ c_turkeymince:["Фарш из индейки","Putenhackfleisch"], c_beef:["Говядина для тушения","Rindergulasch"], c_beefstrips:["Говядина полосками","Rindergeschnetzeltes"],
+ c_porkfilet:["Свиное филе","Schweinefilet"], c_smsalmon:["Лосось копчёный","Räucherlachs"],
+ c_tofu:["Тофу","Tofu natur","Соевый творог брусочком. В холодильнике с веганскими продуктами."],
+ c_cottage:["Зернёный творог","Hüttenkäse","Творог зёрнами в сливках, как «деревенский». В молочном отделе рядом с творожным сыром."],
+ c_yogurt:["Йогурт 1,5%","Joghurt mild 1,5 %"], c_milk15:["Молоко 1,5%","Fettarme Milch 1,5 %"], c_feta:["Фета лёгкая","Feta leicht"],
+ c_mozz:["Моцарелла лайт","Mozzarella light"], c_halloumi:["Халуми","Halloumi","Сыр для жарки: на сковороде не плавится. На полке рядом с фетой."],
+ c_harzer:["Сыр Harzer","Harzer Käse","Очень нежирный сыр с сильным запахом, почти чистый белок. На полке с сырами."],
+ c_creamcheese:["Творожный сыр лёгкий","Frischkäse leicht"], c_avocado:["Авокадо","Avocado"],
+ c_hummus:["Хумус","Hummus","Паста из нута. В холодильнике рядом с намазками."], c_wholebread:["Хлеб цельнозерновой","Vollkornbrot"],
+ c_tortilla:["Тортильи пшеничные","Weizen-Tortillas","Тонкие лепёшки для роллов. На полке с мексиканскими продуктами."],
+ c_pita:["Пита","Pita-Brot"], c_semolina:["Манка","Weichweizengrieß","Это обычная манка. На полке с мукой."],
+ c_bulgur:["Булгур","Bulgur","Дроблёная пшеница, варится 10 минут. Рядом с рисом и кускусом."],
+ c_couscous:["Кускус","Couscous","Мелкая крупа: залить кипятком на 5 минут. Рядом с рисом."],
+ c_quinoa:["Киноа","Quinoa","Мелкая крупа с белком, варится 15 минут. Рядом с рисом."],
+ c_mie:["Лапша Mie","Mie-Nudeln","Яичная лапша для вока. На полке с азиатскими продуктами."], c_noodles:["Лапша для супа","Suppennudeln"],
+ c_gnocchi:["Ньокки","Gnocchi","Картофельные клёцки, варятся 2 минуты. В холодильнике рядом со свежей пастой."],
+ c_lentils:["Красная чечевица","Rote Linsen","Разваривается за 10–15 минут, хороша для супа. Рядом с фасолью и горохом."],
+ c_chickpeas:["Нут консервированный","Kichererbsen (Dose)"], c_corn:["Кукуруза консервированная","Gemüsemais (Dose)"],
+ c_sweetpotato:["Батат","Süßkartoffeln","Сладкий картофель. В овощном отделе рядом с картошкой."], c_crumbs:["Панировочные сухари","Paniermehl"],
+ c_pelmeni:["Пельмени","Pelmeni (TK)","В морозильном отделе, иногда на полке с русскими продуктами."],
+ c_vareniki:["Вареники с картошкой","Wareniki mit Kartoffeln (TK)","В морозильном отделе, иногда на полке с русскими продуктами."],
+ c_pizza:["Пицца Маргарита замороженная","Pizza Margherita (TK)"],
+ c_edamame:["Эдамаме","Edamame (TK)","Молодые соевые бобы. В морозильном отделе с овощами."],
+ c_honey:["Мёд","Honig"], c_cocoa:["Какао-порошок","Backkakao"], c_tomato:["Помидоры","Tomaten"], c_pepper:["Перец болгарский","Paprika"],
+ c_onion:["Лук репчатый","Zwiebeln"], c_carrot:["Морковь","Karotten"], c_zucchini:["Кабачок","Zucchini"], c_spinach:["Шпинат","Blattspinat (TK)"],
+ c_mush:["Шампиньоны","Champignons"], c_cabbage:["Капуста белокочанная","Weißkohl"],
+ c_beet:["Свёкла","Rote Bete","Бывает сырой и уже варёной в вакуумной упаковке (Rote Bete gekocht)."], c_lettuce:["Салат айсберг","Eisbergsalat"],
+ c_coconut:["Кокосовое молоко лёгкое","Kokosmilch light","В банках на полке с азиатскими продуктами. Берите light: в нём вдвое меньше жира."],
+ c_soy:["Соевый соус","Sojasauce"], c_mustard:["Горчица","Senf, mittelscharf"]
+};
+
 // Как показывать количество. pc — вес одной штуки, f — формы слова (1, 2, 5, дробь), step — шаг округления.
 // sp — граммы в чайной и столовой ложке. ml — жидкость в миллилитрах. Остальное — в граммах.
 const PC=(pc,f,step)=>({pc,f,step:step||0.5});
@@ -187,6 +239,6 @@ const TIME_TXT={fast:"быстро",mid:"средне",long:"долго"};
 const MEAL_SLOTS={b:["breakfast"],l:["lunch","dinner"],d:["dinner","lunch"],s:["snack","late"]};
 const fitsSlot=(dish,key)=>(MEAL_SLOTS[dish.m]||[]).includes(key);
 
-const MENU={PRICE,ING,DISHES,UNITS,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
+const MENU={PRICE,ING,DISHES,UNITS,NAMES,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
 if(typeof module!=="undefined"&&module.exports) module.exports=MENU; else root.MENU=MENU;
 })(typeof window!=="undefined"?window:globalThis);

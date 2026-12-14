@@ -535,6 +535,7 @@ body.notabs .restbar{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .nm-i{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14.5px}
 .nm-i:first-child{border-top:0}
 .nm-i small{color:var(--muted);font-size:12px}
+.de{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px}
 .amt{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.2;text-align:right}
 .amt small{font-size:12px;font-weight:500;color:var(--muted)}
 .nm-f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1200,7 +1201,14 @@ const CATALOG=[
 CATALOG.push({id:"c_mackerel",cat:"Белок",name:"Скумбрия копчёная",kcal:260,p:20,f:20,c:0,goals:["maintain","bulk"],why:"Вкусная жирная рыба с омега-3. На сушке порция 80-100 г. Цифры сильно разнятся, сверьте с упаковкой."});
 CATALOG.push({id:"c_passata",cat:"Овощи и фрукты",name:"Томатная пассата",kcal:35,p:1.5,f:0.2,c:6,goals:["cut","maintain","bulk"],why:"Соус для пасты почти без калорий. Без сахара и масла в составе."});
 // Продукты и цены из общей базы блюд (menu.js)
-if(window.MENU){MENU.ING.forEach(c=>{if(!CATALOG.some(x=>x.id===c.id)) CATALOG.push(c)}); CATALOG.forEach(c=>{if(c.eur==null&&MENU.PRICE[c.id]) c.eur=MENU.PRICE[c.id]})}
+if(window.MENU){MENU.ING.forEach(c=>{if(!CATALOG.some(x=>x.id===c.id)) CATALOG.push(c)}); CATALOG.forEach(c=>{if(c.eur==null&&MENU.PRICE[c.id]) c.eur=MENU.PRICE[c.id]; const n=(MENU.NAMES||{})[c.id]; if(n){c.name=n[0]; c.de=n[1]; if(n[2]) c.hint=n[2]}})}
+/* Название по-русски и мелко немецкое, как на упаковке. Свои названия продуктов не меняются:
+   только убирается немецкое в скобках, если оно и так показано мелко */
+const catOf=p=>p?CATALOG.find(x=>x.id===(p.catId||p.id)):null;
+const deOf=p=>{const c=catOf(p); return c&&c.de||""};
+const hintOf=p=>{const c=catOf(p); return c&&c.hint||""};
+function ruOf(p){if(!p) return "?"; const de=deOf(p); return de?p.name.replace(/\s*\(([^)]*[A-Za-zÄÖÜäöüß][^)]*)\)\s*$/,"")||p.name:p.name}
+const nameHtml=p=>{const de=deOf(p); return esc(ruOf(p))+(de?`<span class="de">${esc(de)}</span>`:"")};
 
 /* ---------- Идеи блюд: каждое по калориям близко к стандартному приёму ---------- */
 const RECIPES={
@@ -1489,7 +1497,7 @@ function viewDay(){
     const done=isToday&&S.eaten.done.includes(s.key);
     h+=`<article class="meal${done?" eaten":""}" data-key="meal-${esc(s.key)}">
       <div class="mhead"><div class="t"><div class="mname">${esc(s.name)}</div><button class="dish" data-act="choose" data-s="${si}" aria-label="Блюдо: ${esc(v.name)}. Выбрать другое">${esc(v.name)}<span class="dchev" aria-hidden="true"></span></button></div><div class="mk"><span class="num">${r(m[0])}</span> ккал</div></div>
-      <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid);return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?esc(p.name):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></button></li>`}).join("")}
+      <ul class="items">${v.items.map((it,ii)=>{const p=P(it.pid);return `<li><button class="item" data-act="item" data-s="${si}" data-i="${ii}"><span class="w">${p?nameHtml(p):"Удалённый продукт"}</span><span class="g num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></button></li>`}).join("")}
         <li><button class="item add" data-act="add" data-s="${si}">Добавить продукт</button></li></ul>
       <div class="mfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span>${isToday?`<button class="cell-a${done?" on":""}" data-act="eat" data-k="${s.key}" aria-pressed="${done}">${done?"✓ Съел":"Съел"}</button>`:""}</div>
     </article>`;
@@ -1516,21 +1524,21 @@ function viewProducts(){
   STCATS.filter(c=>groups[c]).forEach(cat=>{
     const rows=groups[cat].sort((x,y)=>(!!y.own-!!x.own)||(x.own||x.cat).name.localeCompare((y.own||y.cat).name));
     h+=`<div class="grp">${cat}</div><section class="card cells flist">${rows.map(({own:p,cat:c})=>{
-      if(p){const q=p.name.toLowerCase(); return `<button class="prow" data-act="editprod" data-id="${esc(p.id)}" data-q="${esc(q)}"${hid(q)}><span class="w"><span class="n">${esc(p.name)}</span><span class="h num">${r(p.kcal)} ккал · <b>Б ${p.p}</b> · Ж ${p.f} · У ${p.c}</span><span class="h">${used.has(p.id)?"В рационе":"Ваш продукт"}${stG(p.id)>0?" · дома "+stAmt(p,stG(p.id)):""}${p.pieceG?" · 1 "+esc(p.pieceName||"шт")+" = "+p.pieceG+" г":""}</span></span><span class="chev" aria-hidden="true"></span></button>`}
-      const q=c.name.toLowerCase(); return `<div class="prow" data-q="${esc(q)}"${hid(q)}><span class="w"><span class="n">${esc(c.name)}</span><span class="h num">${c.kcal} ккал · <b>Б ${c.p}</b> · Ж ${c.f} · У ${c.c}</span>${c.why?`<span class="h why">${esc(c.why)}</span>`:""}</span><button class="cell-a" data-act="addcat" data-id="${c.id}" aria-label="Добавить «${esc(c.name)}» в свои">Добавить</button></div>`}).join("")}</section>`});
+      if(p){const q=(p.name+" "+deOf(p)).toLowerCase(); return `<button class="prow" data-act="editprod" data-id="${esc(p.id)}" data-q="${esc(q)}"${hid(q)}><span class="w"><span class="n">${nameHtml(p)}</span><span class="h num">${r(p.kcal)} ккал · <b>Б ${p.p}</b> · Ж ${p.f} · У ${p.c}</span><span class="h">${used.has(p.id)?"В рационе":"Ваш продукт"}${stG(p.id)>0?" · дома "+stAmt(p,stG(p.id)):""}${p.pieceG?" · 1 "+esc(p.pieceName||"шт")+" = "+p.pieceG+" г":""}</span>${hintOf(p)?`<span class="h why">${esc(hintOf(p))}</span>`:""}</span><span class="chev" aria-hidden="true"></span></button>`}
+      const q=(c.name+" "+(c.de||"")).toLowerCase(); return `<div class="prow" data-q="${esc(q)}"${hid(q)}><span class="w"><span class="n">${nameHtml(c)}</span><span class="h num">${c.kcal} ккал · <b>Б ${c.p}</b> · Ж ${c.f} · У ${c.c}</span>${c.hint?`<span class="h why">${esc(c.hint)}</span>`:""}</span><button class="cell-a" data-act="addcat" data-id="${c.id}" aria-label="Добавить «${esc(c.name)}» в свои">Добавить</button></div>`}).join("")}</section>`});
   h+=`</div><div class="empty" id="prodNone" hidden>Ничего не нашлось</div>
   <p class="note tip">Цифры справочника средние: нажмите «Добавить», и продукт станет вашим, тогда КБЖУ можно поправить по своей упаковке. Продукты из блюд добавляются сами, когда ставите блюдо в рацион.</p>`;
   return h;
 }
 
 /* ---------- Блюда: общая база ---------- */
-function dbSig(name,items){return (name+" "+items.map(([cid])=>srcOf(cid)?.name||"").join(" ")).toLowerCase()}
+function dbSig(name,items){return (name+" "+items.map(([cid])=>{const p=srcOf(cid); return p?p.name+" "+deOf(p):""}).join(" ")).toLowerCase()}
 function viewDishDB(){
   if(editDish) return viewDishEdit();
   const ok=d=>dbMeal==="all"||(dbMeal==="m"?(d.m==="l"||d.m==="d"):d.m===dbMeal);
   const hid=q=>dbQ&&!q.includes(dbQ.trim().toLowerCase())?" hidden":"";
   const card=(act,id,name,m,ingr,pills,q)=>`<button class="opt dcard" data-act="${act}" data-id="${esc(id)}" data-q="${esc(q)}"${hid(q)}><span class="top"><span class="ttl">${esc(name)}</span><span class="dk num"><b>${r(m[0])}</b> ккал</span></span><span class="ing">${esc(ingr)}</span><span class="dfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span><span>${pills}</span></span></button>`;
-  const ingOf=items=>items.map(([cid])=>(srcOf(cid)?.name||"?").split(" (")[0]).join(", ");
+  const ingOf=items=>items.map(([cid])=>ruOf(srcOf(cid)).split(" (")[0]).join(", ");
   let h=`<header class="toprow"><div><div class="eyebrow">${DISHDB.length+S.dishes.length} блюд</div><h1>Блюда</h1></div><div class="hdr-acts"><button class="hbtn" data-act="dnew" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>
   ${leadHtml("Все блюда в одном месте. Порция подгоняется под вашу норму, когда ставите блюдо в рацион.")}
   <div class="seg" data-seg="dbmeal">${[["all","Все"],["b","Завтрак"],["m","Обед/ужин"],["s","Перекус"]].map(([k,l])=>`<button data-act="db_meal" data-v="${k}" aria-pressed="${dbMeal===k}">${l}</button>`).join("")}</div>
@@ -1548,7 +1556,7 @@ function sheetDbDish(id){
   openSheet(esc(d.name),`<div class="chips">${macChips(m)}</div>
     <div class="note">${DMEAL[d.m]} · ${d.t} мин, ${timeTxt(d.t)}${d.bulk?` · готовится впрок на ${d.bulk} дн.`:""}</div>
     <div class="grp">Состав на базовую порцию</div>
-    <div class="list">${d.items.map(([cid,g])=>{const p=srcOf(cid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${esc(p?p.name:cid)}</span></span><span class="r num">${p?amtHtml(p,g):r(g)+" г"}</span></div>`}).join("")}</div>
+    <div class="list">${d.items.map(([cid,g])=>{const p=srcOf(cid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?nameHtml(p):esc(cid)}</span></span><span class="r num">${p?amtHtml(p,g):r(g)+" г"}</span></div>`}).join("")}</div>
     ${d.tip?`<div class="note tip">${esc(d.tip)}</div>`:""}
     ${slots?`<div class="grp">Поставить в рацион: ${WDF[selDay]}</div>${slots}<div class="note">Граммы подгоняются под то, что осталось в этом дне. Другие дни недели не меняются.</div>`:""}`);
 }
@@ -1896,7 +1904,7 @@ function sheetProduct(id){
   const p=id?P(id):{name:"",kcal:"",p:"",f:"",c:"",pieceG:"",pieceName:""};
   ctx.pidEdit=id||null;
   const usedIn=id?S.slots.reduce((n,s)=>n+s.variants.reduce((m,v)=>m+v.items.filter(it=>it.pid===id).length,0),0):0;
-  openSheet(id?"Изменить продукт":"Новый продукт",`
+  openSheet(id?"Изменить продукт":"Новый продукт",`${id&&deOf(p)?`<div class="note">В магазине: <b>${esc(deOf(p))}</b>${hintOf(p)?". "+esc(hintOf(p)):""}</div>`:""}
     ${id?"":scanBlock()}
     <div class="field"><label for="pfName">Название</label><input id="pfName" value="${esc(p.name)}" placeholder="например, Пельмени куриные"></div>
     <span class="flabel">На 100 г, с упаковки</span>
@@ -2648,7 +2656,7 @@ function viewShop(){
     const list=view==="buy"?toBuy:rows;
     const row=([id,g])=>{const p=P(id), x=st[id], nm=p.name;
       const sub="на неделю "+amtTxt(p,g,true)+(stHas(id)?" · дома "+(stG(id)>0?amtTxt(p,stG(id)):"нет"):"");
-      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"sh_buy",`data-id="${esc(id)}"`,nm)}<button class="shi-m" data-act="sh_open" data-id="${esc(id)}"><span class="w"><span class="n">${esc(nm)}</span><span class="h">${sub}</span></span><span class="shi-r num${x.left>0?"":" mut"}">${x.left>0?x.short:x.bought?"куплено":"есть"}</span></button></div>`};
+      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"sh_buy",`data-id="${esc(id)}"`,nm)}<button class="shi-m" data-act="sh_open" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h">${sub}</span></span><span class="shi-r num${x.left>0?"":" mut"}">${x.left>0?x.short:x.bought?"куплено":"есть"}</span></button></div>`};
     h+=list.length?`<section class="card cells">${list.map(row).join("")}</section>`:`<section class="card empty-st"><div class="nm-t">${view==="buy"?"Всё есть":"Рацион пуст"}</div><div class="note">${view==="buy"?"На ближайшие 7 дней докупать ничего не нужно.":"Добавьте продукты в рацион."}</div></section>`;
     h+=`<p class="note tip">«Купить» = нужно на ближайшие 7 дней минус то, что дома. Нажмите на продукт, чтобы указать, сколько его дома. Галочка «куплено» кладёт покупку в запасы.</p>`;
   } else {
@@ -2663,7 +2671,7 @@ function viewShop(){
 }
 function sheetShopItem(id){
   const p=P(id); if(!p) return; const sh=SH(), g=shopNeed()[id]||0, x=shopState(id,needAhead(7)[id]||0);
-  openSheet(esc(p.name),`<div class="kv"><div><span>На неделю</span><b class="num">${amtTxt(p,g,true)}</b></div><div><span>Статус</span><b><span class="pill ${x.cls}" id="sh_${esc(id)}">${x.txt}</span></b></div></div>
+  openSheet(esc(ruOf(p)),`${deOf(p)?`<div class="note">В магазине: <b>${esc(deOf(p))}</b>${hintOf(p)?". "+esc(hintOf(p)):""}</div>`:""}<div class="kv"><div><span>На неделю</span><b class="num">${amtTxt(p,g,true)}</b></div><div><span>Статус</span><b><span class="pill ${x.cls}" id="sh_${esc(id)}">${x.txt}</span></b></div></div>
     <span class="flabel">Есть дома</span>${qtyHtml(p,stHas(id)?inUnit(p,stG(id)):"",`data-id="${esc(id)}"`,"Есть дома, "+p.name)}
     <button class="btn ${sh.bought[id]?"":"primary "}block" data-act="sh_buy" data-id="${esc(id)}">${sh.bought[id]?"Снять отметку «куплено»":"Куплено"}</button>`);
   ctx={shId:id};
@@ -3143,7 +3151,7 @@ function viewToday(){
   const next=S.slots.find(s=>!S.eaten.done.includes(s.key));
   if(next){const si=S.slots.indexOf(next), v=mealFor(next,d), m=sumItems(v.items);
     h+=`<section class="card nextm" data-key="nextm"><div class="nm-h" data-key="nm-${next.key}"><div><span class="eyebrow">Следующий приём</span><div class="nm-t">${esc(next.name)}</div><div class="sub">${esc(v.name)}</div></div><div class="nm-k"><span class="num">${r(m[0])}</span> ккал</div></div>
-      <div class="nm-items">${v.items.map(it=>{const p=P(it.pid); return `<div class="nm-i"><span>${p?esc(p.name.split(" (")[0]):"?"}</span><span class="num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div>`}).join("")}</div>
+      <div class="nm-items">${v.items.map(it=>{const p=P(it.pid); return `<div class="nm-i"><span>${p?esc(ruOf(p).split(" (")[0]):"?"}</span><span class="num">${p?amtHtml(p,it.g):r(it.g)+" г"}</span></div>`}).join("")}</div>
       <div class="nm-f"><button class="btn primary" data-act="eat" data-k="${next.key}">Съел</button>${v.plan?`<button class="btn" data-act="pl_open" data-day="${isoToday()}" data-m="${MP().days.find(x=>x.iso===isoToday()).meals.findIndex(x=>x.slot===next.key)}">Изменить</button>`:`<button class="btn" data-act="choose" data-s="${si}">Другое блюдо</button>`}</div>${!S.eaten.done.length&&!ex.length&&yesterday().has?`<button class="lnk rep-l" data-act="rep_open">Как вчера</button>`:""}</section>`;
   } else h+=`<section class="card nextm done" data-key="nextm"><div class="nm-t">Все приёмы отмечены</div><button class="lnk" data-act="x_open">Добавить съеденное вне плана</button></section>`;
 
@@ -3475,7 +3483,7 @@ function viewStock(){
     h+=`<div class="grp">${c}</div><section class="card cells">${groups[c].sort((a,b)=>P(a).name.localeCompare(P(b).name)).map(id=>{const p=P(id), it=s.items[id], g=stG(id), wn=weekNeed[id];
       const sub=[it.exp?expTxt(it.exp):"", wn&&g>0?"на "+Math.max(0,Math.floor(g/(wn/7)))+" дн. по рациону":""].filter(Boolean).join(" · ");
       const dl=daysLeft(it.exp);
-      return `<button class="prow" data-act="st_edit" data-id="${esc(id)}"><span class="w"><span class="n">${esc(p.name)}</span>${sub?`<span class="h${dl!=null&&dl<=2?" t-warn":""}">${esc(sub)}</span>`:""}</span><span class="shi-r num">${g>0?stAmt(p,g):"0"}</span></button>`}).join("")}</section>`});
+      return `<button class="prow" data-act="st_edit" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span>${sub?`<span class="h${dl!=null&&dl<=2?" t-warn":""}">${esc(sub)}</span>`:""}</span><span class="shi-r num">${g>0?stAmt(p,g):"0"}</span></button>`}).join("")}</section>`});
   h+=`<button class="lnk" data-act="st_v" data-v="log">История изменений</button>`;
   h+=`<p class="note tip">Продукты списываются, когда вы отмечаете «Съел» или добавляете еду вне плана. В «Покупках» галочка «куплено» сама кладёт купленное сюда.</p>`;
   return h;

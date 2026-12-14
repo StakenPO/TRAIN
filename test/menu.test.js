@@ -41,6 +41,8 @@ for(const [id,u] of Object.entries(MENU.UNITS)){
   if(u.pc) check(u.pc>0&&u.f&&u.f.length>=3&&u.step>0,`штуки: ${id}`);
   if(u.sp) check(u.sp[0]>0&&u.sp[1]>u.sp[0],`ложки: ${id}`);
 }
+for(const id of byId.keys()) check(MENU.NAMES[id]&&MENU.NAMES[id][0]&&MENU.NAMES[id][1],`нет русского или немецкого названия: ${id}`);
+for(const id of Object.keys(MENU.NAMES)) check(byId.has(id),`название для неизвестного продукта ${id}`);
 check(MENU.fitsSlot(MENU.DISHES.find(d=>d.m==="l"),"dinner"),"обед должен подходить на ужин");
 check(MENU.timeTag(20)==="fast"&&MENU.timeTag(21)==="mid"&&MENU.timeTag(46)==="long","метки времени");
 
