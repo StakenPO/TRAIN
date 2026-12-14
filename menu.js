@@ -162,6 +162,24 @@ const DISHES=[
  D("p14","s","Хумус с морковью и питой",5,[["c_hummus",60],["c_carrot",150],["c_pita",50]])
 ];
 
+
+// Как показывать количество. pc — вес одной штуки, f — формы слова (1, 2, 5, дробь), step — шаг округления.
+// sp — граммы в чайной и столовой ложке. ml — жидкость в миллилитрах. Остальное — в граммах.
+const PC=(pc,f,step)=>({pc,f,step:step||0.5});
+const UNITS={
+ egg:PC(60,["яйцо","яйца","яиц"],1), bread:PC(25,["ломтик","ломтика","ломтиков"],1), c_wholebread:PC(50,["ломтик","ломтика","ломтиков"],1),
+ c_banana:PC(120,["банан","банана","бананов"]), c_apple:PC(180,["яблоко","яблока","яблок"]), c_tortilla:PC(62,["тортилья","тортильи","тортилий"],1),
+ c_ricecake:PC(8,["хлебец","хлебца","хлебцев"],1), c_pita:PC(80,["пита","питы","пит"]), c_avocado:PC(140,["авокадо","авокадо","авокадо"]),
+ c_pepper:PC(160,["перец","перца","перцев"]), c_onion:PC(100,["луковица","луковицы","луковиц"]), c_carrot:PC(80,["морковь","моркови","морковей"]),
+ c_zucchini:PC(250,["кабачок","кабачка","кабачков"]), c_tomato:PC(100,["помидор","помидора","помидоров"]), c_sweetpotato:PC(300,["батат","батата","бататов"]),
+ c_potato:PC(150,["картофелина","картофелины","картофелин"]), c_beet:PC(150,["свёкла","свёклы","свёкол"]), tuna:PC(150,["банка","банки","банок"]),
+ c_pizza:PC(350,["пицца","пиццы","пицц"]), c_mozz:PC(125,["шарик","шарика","шариков"]), c_dates:PC(8,["финик","финика","фиников"],1),
+ c_whey:PC(30,["мерная ложка","мерные ложки","мерных ложек","мерной ложки"]),
+ oil:{sp:[5,10]}, c_pb:{sp:[5,15]}, c_honey:{sp:[7,21]}, c_soy:{sp:[5,15]}, c_mustard:{sp:[5,15]}, c_cocoa:{sp:[4,8]},
+ c_creamcheese:{sp:[10,20]}, c_hummus:{sp:[10,25]}, c_crumbs:{sp:[4,10]},
+ c_milk:{ml:1}, c_milk15:{ml:1}, c_coconut:{ml:1}, c_passata:{ml:1}, c_eggwhite:{ml:1}
+};
+
 // Метка времени: быстро ≤20 мин, средне 21–45, долго >45
 const timeTag=t=>t<=20?"fast":t<=45?"mid":"long";
 const TIME_TXT={fast:"быстро",mid:"средне",long:"долго"};
@@ -169,6 +187,6 @@ const TIME_TXT={fast:"быстро",mid:"средне",long:"долго"};
 const MEAL_SLOTS={b:["breakfast"],l:["lunch","dinner"],d:["dinner","lunch"],s:["snack","late"]};
 const fitsSlot=(dish,key)=>(MEAL_SLOTS[dish.m]||[]).includes(key);
 
-const MENU={PRICE,ING,DISHES,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
+const MENU={PRICE,ING,DISHES,UNITS,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
 if(typeof module!=="undefined"&&module.exports) module.exports=MENU; else root.MENU=MENU;
 })(typeof window!=="undefined"?window:globalThis);

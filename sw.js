@@ -1,6 +1,6 @@
 // Работа без интернета. Страница берётся из сети, если она есть (так обновления видны сразу),
 // иначе из сохранённой копии. При обновлении файлов поменяйте номер версии.
-const CACHE="racion-v29";
+const CACHE="racion-v30";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js","./menu.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"}))))); self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim()});
@@ -8,12 +8,13 @@ function timeout(ms){return new Promise((_,rej)=>setTimeout(()=>rej(new Error("t
 self.addEventListener("fetch",e=>{
   const req=e.request; if(req.method!=="GET") return;
   if(new URL(req.url).hostname.includes("openfoodfacts")) return; // база продуктов: всегда из сети
-  const isPage=req.mode==="navigate"||/\/(index\.html)?$/.test(new URL(req.url).pathname);
-  if(isPage){
+  const path=new URL(req.url).pathname, isPage=req.mode==="navigate"||/\/(index\.html)?$/.test(path);
+  // Страница и база блюд (menu.js) — сначала из сети, чтобы новая страница не встретилась со старой базой
+  if(isPage||/\/menu\.js$/.test(path)){
     e.respondWith((async()=>{
-      const c=await caches.open(CACHE);
-      try{const r=await Promise.race([fetch(req,{cache:"no-store"}),timeout(4000)]); if(r&&r.ok){c.put("./",r.clone())} return r}
-      catch(err){return (await c.match("./"))||(await c.match(req,{ignoreSearch:true}))||Response.error()}
+      const c=await caches.open(CACHE), key=isPage?"./":"./menu.js";
+      try{const r=await Promise.race([fetch(req,{cache:"no-store"}),timeout(4000)]); if(r&&r.ok){c.put(key,r.clone())} return r}
+      catch(err){return (await c.match(key))||(await c.match(req,{ignoreSearch:true}))||Response.error()}
     })());
     return;
   }
