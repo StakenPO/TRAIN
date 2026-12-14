@@ -215,6 +215,32 @@ const NAMES={
  c_soy:["Соевый соус","Sojasauce"], c_mustard:["Горчица","Senf, mittelscharf"]
 };
 
+
+// Типичная упаковка в Lidl/Aldi: [граммы, формы слова, что написано на упаковке].
+// Чего здесь нет и что считается штуками (бананы, помидоры), покупается поштучно.
+const UP=["упаковка","упаковки","упаковок"], PK=["пачка","пачки","пачек"], BT=["бутылка","бутылки","бутылок"], BN=["банка","банки","банок"],
+      PKT=["пакет","пакета","пакетов"], ST=["стакан","стакана","стаканов"], NET=["сетка","сетки","сеток"], BAG=["мешок","мешка","мешков"], HEAD=["кочан","кочана","кочанов"];
+const PACKS={
+ chicken:[600,UP,"600 г"], c_turkey:[500,UP,"500 г"], c_quark:[500,PK,"500 г"], c_skyr:[450,ST,"450 г"], tvorog:[250,PK,"250 г"],
+ c_eggwhite:[500,BT,"500 мл"], tuna:[150,BN,"150 г"], c_pollock:[400,UP,"400 г, заморозка"], c_shrimp:[250,UP,"250 г, заморозка"],
+ c_beef5:[500,UP,"500 г"], egg:[600,UP,"10 шт"], c_salmon:[250,UP,"2 филе, 250 г"], c_whey:[1000,BN,"1 кг"],
+ c_milk:[1000,PKT,"1 л"], c_milk15:[1000,PKT,"1 л"], rice:[1000,PK,"1 кг"], c_potato:[2000,BAG,"2 кг"], c_oats:[500,PK,"500 г"],
+ penne:[500,PK,"500 г"], c_buckwheat:[500,PK,"500 г"], c_beans:[250,BN,"250 г"], c_ricecake:[100,UP,"12 шт"],
+ c_granola:[500,PK,"500 г"], veg:[750,PKT,"750 г, заморозка"], c_broccoli:[750,PKT,"750 г, заморозка"], c_berries:[500,PKT,"500 г, заморозка"],
+ c_dates:[200,UP,"200 г"], oil:[1000,BT,"1 л"], c_pb:[350,BN,"350 г"], c_nuts:[200,UP,"200 г"], c_cheese_light:[250,UP,"250 г, ломтиками"],
+ c_mackerel:[250,UP,"250 г"], c_passata:[500,PK,"500 г"], bread:[500,PK,"500 г"], ham:[200,UP,"200 г"], c_turkeyham:[150,UP,"150 г"],
+ c_turkeymince:[400,UP,"400 г"], c_beef:[500,UP,"500 г"], c_beefstrips:[400,UP,"400 г"], c_porkfilet:[500,UP,"≈ 500 г"],
+ c_smsalmon:[200,UP,"200 г"], c_tofu:[200,UP,"200 г"], c_cottage:[200,ST,"200 г"], c_yogurt:[500,ST,"500 г"], c_feta:[200,UP,"200 г"],
+ c_halloumi:[225,UP,"225 г"], c_harzer:[200,UP,"200 г"], c_creamcheese:[200,UP,"200 г"], c_hummus:[200,UP,"200 г"],
+ c_wholebread:[500,PK,"500 г"], c_tortilla:[370,UP,"6 шт"], c_pita:[320,UP,"4 шт"], c_semolina:[500,PK,"500 г"], c_bulgur:[500,PK,"500 г"],
+ c_couscous:[500,PK,"500 г"], c_quinoa:[400,PK,"400 г"], c_mie:[250,PK,"250 г"], c_noodles:[250,PK,"250 г"], c_gnocchi:[500,PK,"500 г"],
+ c_lentils:[500,PK,"500 г"], c_chickpeas:[240,BN,"240 г"], c_corn:[285,BN,"285 г"], c_crumbs:[400,PK,"400 г"],
+ c_pelmeni:[1000,PKT,"1 кг, заморозка"], c_vareniki:[1000,PKT,"1 кг, заморозка"], c_edamame:[500,PKT,"500 г, заморозка"],
+ c_honey:[500,BN,"500 г"], c_cocoa:[250,PK,"250 г"], c_onion:[1000,NET,"1 кг"], c_carrot:[1000,PKT,"1 кг"], c_spinach:[450,PKT,"450 г, заморозка"],
+ c_mush:[400,UP,"400 г"], c_cabbage:[1000,HEAD,"≈ 1 кг"], c_beet:[500,UP,"500 г, варёная"], c_lettuce:[500,HEAD,"≈ 500 г"],
+ c_coconut:[400,BN,"400 мл"], c_soy:[250,BT,"250 мл"], c_mustard:[200,["тюбик","тюбика","тюбиков"],"200 мл"], c_cucumber:[500,UP,"≈ 500 г"]
+};
+
 // Как показывать количество. pc — вес одной штуки, f — формы слова (1, 2, 5, дробь), step — шаг округления.
 // sp — граммы в чайной и столовой ложке. ml — жидкость в миллилитрах. Остальное — в граммах.
 const PC=(pc,f,step)=>({pc,f,step:step||0.5});
@@ -239,6 +265,6 @@ const TIME_TXT={fast:"быстро",mid:"средне",long:"долго"};
 const MEAL_SLOTS={b:["breakfast"],l:["lunch","dinner"],d:["dinner","lunch"],s:["snack","late"]};
 const fitsSlot=(dish,key)=>(MEAL_SLOTS[dish.m]||[]).includes(key);
 
-const MENU={PRICE,ING,DISHES,UNITS,NAMES,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
+const MENU={PRICE,ING,DISHES,UNITS,NAMES,PACKS,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
 if(typeof module!=="undefined"&&module.exports) module.exports=MENU; else root.MENU=MENU;
 })(typeof window!=="undefined"?window:globalThis);

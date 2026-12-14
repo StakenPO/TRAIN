@@ -1676,7 +1676,7 @@ function sheetChoose(){
   const ingrOf=items=>items.map(([p,g])=>p?`${p.name.split(" (")[0]} ${amtLine(p,g)}`:"?").join(" · ");
   const mine=s.variants.map((v,i)=>card("choosev",`data-v="${i}"`,v.name,sumItems(v.items),ingrOf(v.items.map(it=>[P(it.pid),it.g])),"","",i===cur)).join("");
   const recs=recipesFor(s.key).filter(rec=>!s.variants.some(v=>v.recipe===rec.id)).map(rec=>({rec,f:recFit(rec,ctx.s,d)})).sort((x,y)=>Math.abs(1-x.f.k)-Math.abs(1-y.f.k))
-    .map(({rec,f})=>card("chooser",`data-r="${rec.id}"`,rec.name,recMac(f),ingrOf(f.items.map(([cid,g])=>[srcOf(cid),g])),(rec.t?rec.t+" мин, "+timeTxt(rec.t):"")+(rec.bulk?" · впрок на "+rec.bulk+" дн.":""),recMissing(rec).join(", "),false)).join("");
+    .map(({rec,f})=>card("chooser",`data-r="${rec.id}"`,rec.name,recMac(f),ingrOf(f.items.map(([cid,g])=>[srcOf(cid),g])),(rec.t?rec.t+" мин, "+timeTxt(rec.t):"")+(rec.bulk?" · впрок на "+rec.bulk+" дн.":""),"",false)).join("");
   openSheet(esc(s.name)+": что съесть",`
     <div class="seg"><button data-act="chonly" data-v="1" aria-pressed="${ctx.onlyDay!==false}">Только ${WDF[d]}</button><button data-act="chonly" data-v="0" aria-pressed="${ctx.onlyDay===false}">На всю неделю</button></div>
     <div class="grp">Мои варианты</div>${mine}
@@ -2624,6 +2624,17 @@ function amtTxt(p,g,up){const u=unitOf(p); return u==="pc"?pcsTxt(p,g,up):u==="m
 function inUnit(p,g){return unitOf(p)==="pc"?Math.round(g/p.pieceG*10)/10:r(g)}
 function fromUnit(p,v){return unitOf(p)==="pc"?v*p.pieceG:v}
 const unitLbl=p=>{const u=unitOf(p); return u==="pc"?(p.pieceName||"шт"):u==="ml"?"мл":"г"};
+/* Что взять в магазине: целые упаковки или штуки, а не «150 г». Купленное целиком уходит в «Дома» */
+function packOf(p){const c=catOf(p), pk=((window.MENU&&MENU.PACKS)||{})[c?c.id:p.id];
+  if(pk) return {g:pk[0],f:pk[1],desc:pk[2]};
+  if(p.pieceG&&PACKNAMES.includes(p.pieceName)){const w=p.pieceName, f=PLF[w]||[w,w,w]; return {g:p.pieceG,f,desc:fmtG(p.pieceG)}}
+  return null}
+function buyPlan(p,need){need=num(need); if(!p||!(need>0)) return null;
+  const pk=packOf(p); if(pk){const n=Math.max(1,Math.ceil(need/pk.g-0.03)); return {g:n*pk.g,main:n+" "+plural(n,pk.f),sub:(n>1?"по ":"")+pk.desc}}
+  const u=unitSpec(p); if(u&&u.pc){const n=Math.max(1,Math.ceil(need/u.pc-0.05)); return {g:n*u.pc,main:n+" "+plural(n,u.f),sub:""}}
+  const g=need<=200?Math.ceil(need/50)*50:Math.ceil(need/100)*100; return {g,main:u&&u.ml?fmtMl(g):fmtG(g),sub:""}}
+const buyLine=b=>b?b.main+(b.sub?" "+b.sub:""):"";
+const buyHtml=b=>b?`<span class="amt">${esc(b.main)}${b.sub?`<small>${esc(b.sub)}</small>`:""}</span>`:"";
 const curWeekIso=()=>isoOf(new Date(weekStart()));
 // Стандартный список: по базовой неделе рациона (правки отдельных дней его не меняют)
 function shopNeed(){const need={}; for(let d=0;d<7;d++) S.slots.forEach(s=>{const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})}); return need}
@@ -2631,8 +2642,8 @@ function shopState(id,need){
   const p=P(id), sh=SH(), have=stG(id), left=need-have;
   if(sh.bought[id]) return {cls:"ok",txt:"куплено",left:0,bought:true};
   if(left<=need*0.02) return {cls:"ok",txt:have-need>=(p.pieceG||50)?"хватит, останется "+amtTxt(p,have-need):"хватает",left:0};
-  const t=amtTxt(p,left,true);
-  return {cls:have>0?"warn":"neutral",txt:"купить "+t,left,short:t};
+  const bp=buyPlan(p,left), t=buyLine(bp);
+  return {cls:have>0?"warn":"neutral",txt:"купить "+t,left,short:t,bp};
 }
 function qtyHtml(p,val,attr,lbl){
   return `<div class="qty"><button class="mini" data-act="sh_step" ${attr} data-d="-1" aria-label="Меньше">−</button><input class="shq" ${attr.replace(/data-(\w+)=/g,"data-q$1=")} type="number" inputmode="decimal" value="${val}" placeholder="0" aria-label="${esc(lbl)}">${p.pieceG?`<button class="ub" data-act="sh_unit" data-pid="${esc(p.id)}" aria-label="Сменить единицы">${esc(unitLbl(p))}</button>`:`<span class="u">${esc(unitLbl(p))}</span>`}<button class="mini" data-act="sh_step" ${attr} data-d="1" aria-label="Больше">+</button></div>`;
@@ -2656,13 +2667,13 @@ function viewShop(){
     const list=view==="buy"?toBuy:rows;
     const row=([id,g])=>{const p=P(id), x=st[id], nm=p.name;
       const sub="на неделю "+amtTxt(p,g,true)+(stHas(id)?" · дома "+(stG(id)>0?amtTxt(p,stG(id)):"нет"):"");
-      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"sh_buy",`data-id="${esc(id)}"`,nm)}<button class="shi-m" data-act="sh_open" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h">${sub}</span></span><span class="shi-r num${x.left>0?"":" mut"}">${x.left>0?x.short:x.bought?"куплено":"есть"}</span></button></div>`};
+      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"sh_buy",`data-id="${esc(id)}"`,nm)}<button class="shi-m" data-act="sh_open" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h">${sub}</span></span><span class="shi-r num${x.left>0?"":" mut"}">${x.left>0?buyHtml(x.bp):x.bought?"куплено":"есть"}</span></button></div>`};
     h+=list.length?`<section class="card cells">${list.map(row).join("")}</section>`:`<section class="card empty-st"><div class="nm-t">${view==="buy"?"Всё есть":"Рацион пуст"}</div><div class="note">${view==="buy"?"На ближайшие 7 дней докупать ничего не нужно.":"Добавьте продукты в рацион."}</div></section>`;
-    h+=`<p class="note tip">«Купить» = нужно на ближайшие 7 дней минус то, что дома. Нажмите на продукт, чтобы указать, сколько его дома. Галочка «куплено» кладёт покупку в запасы.</p>`;
+    h+=`<p class="note tip">Нужно на ближайшие 7 дней минус то, что дома, округлено до целых упаковок. Галочка «куплено» кладёт в «Дома» всю упаковку: остаток пойдёт в следующие блюда.</p>`;
   } else {
     const groups={}; ex.forEach(x=>{(groups[x.src||""]=groups[x.src||""]||[]).push(x)});
     h+=Object.entries(groups).map(([src,items])=>`<div class="grp">${src?esc(src):"Свои продукты"}</div><section class="card cells">${items.map(x=>{const p=P(x.pid);
-      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"shx_buy",`data-x="${x.id}"`,p.name)}<button class="shi-m" data-act="shx_open" data-x="${x.id}"><span class="w"><span class="n">${esc(p.name)}</span></span><span class="shi-r num">${amtTxt(p,num(x.g),true)}</span></button></div>`}).join("")}</section>`).join("")
+      return `<div class="shi${x.bought?" done":""}">${chk(!!x.bought,"shx_buy",`data-x="${x.id}"`,p.name)}<button class="shi-m" data-act="shx_open" data-x="${x.id}"><span class="w"><span class="n">${esc(p.name)}</span></span><span class="shi-r num">${buyHtml(buyPlan(p,num(x.g)))}</span></button></div>`}).join("")}</section>`).join("")
       ||`<section class="card empty-st"><div class="nm-t">Пока пусто</div><div class="note">Сюда добавляются продукты не из рациона: для блюд, гостей, на пробу.</div><button class="btn primary block" data-act="sh_plus">Добавить</button></section>`;
     if(sh.sets.length) h+=`<div class="grp">Наборы</div><section class="card cells">${sh.sets.map(t=>`<div class="shi"><div class="shi-m"><span class="w"><span class="n">${esc(t.name)}</span><span class="h">${esc(t.items.map(it=>(P(it.pid)?.name||"?").split(" (")[0]).slice(0,4).join(", "))}${t.items.length>4?"…":""}</span></span></div><button class="cell-a" data-act="shx_load" data-t="${t.id}">Добавить</button><button class="x" data-act="shx_sdel" data-t="${t.id}" aria-label="Удалить набор «${esc(t.name)}»">✕</button></div>`).join("")}</section>`;
     h+=`<div id="shxMsg"></div>`;
@@ -2671,7 +2682,7 @@ function viewShop(){
 }
 function sheetShopItem(id){
   const p=P(id); if(!p) return; const sh=SH(), g=shopNeed()[id]||0, x=shopState(id,needAhead(7)[id]||0);
-  openSheet(esc(ruOf(p)),`${deOf(p)?`<div class="note">В магазине: <b>${esc(deOf(p))}</b>${hintOf(p)?". "+esc(hintOf(p)):""}</div>`:""}<div class="kv"><div><span>На неделю</span><b class="num">${amtTxt(p,g,true)}</b></div><div><span>Статус</span><b><span class="pill ${x.cls}" id="sh_${esc(id)}">${x.txt}</span></b></div></div>
+  openSheet(esc(ruOf(p)),`${deOf(p)?`<div class="note">В магазине: <b>${esc(deOf(p))}</b>${hintOf(p)?". "+esc(hintOf(p)):""}</div>`:""}${x.bp?`<div class="hint">Взять в магазине: <b>${esc(buyLine(x.bp))}</b>.${x.bp.g-x.left>=(p.pieceG||30)?` Лишнее, около ${esc(amtTxt(p,x.bp.g-x.left))}, останется в «Дома» и пойдёт в следующие блюда.`:""}</div>`:""}<div class="kv"><div><span>На неделю</span><b class="num">${amtTxt(p,g,true)}</b></div><div><span>Статус</span><b><span class="pill ${x.cls}" id="sh_${esc(id)}">${x.txt}</span></b></div></div>
     <span class="flabel">Есть дома</span>${qtyHtml(p,stHas(id)?inUnit(p,stG(id)):"",`data-id="${esc(id)}"`,"Есть дома, "+p.name)}
     <button class="btn ${sh.bought[id]?"":"primary "}block" data-act="sh_buy" data-id="${esc(id)}">${sh.bought[id]?"Снять отметку «куплено»":"Куплено"}</button>`);
   ctx={shId:id};
@@ -2709,13 +2720,13 @@ document.addEventListener("click",e=>{
     const id=b.dataset.id, p=P(id), st=unitOf(p)==="pc"?p.pieceG:100; stSet(id,Math.max(0,stG(id)+st*d),"Правка"); delete sh.bought[id]; commit(); if(ctx.shId) sheetShopItem(ctx.shId); return}
   if(a==="sh_buy"){const id=b.dataset.id, p=P(id);
     if(sh.bought[id]){const g=num(sh.bought[id]); if(g>0) stTake(id,g,"Отмена покупки"); delete sh.bought[id]}
-    else {const x=shopState(id,needAhead(7)[id]||0); let g=0; if(x.left>0) g=unitOf(p)==="pc"?Math.ceil(x.left/p.pieceG-0.05)*p.pieceG:Math.ceil(x.left/50)*50; if(g>0) stPut(id,g,"Покупка"); else if(!stHas(id)) stSet(id,0,"Добавлен"); sh.bought[id]=g||true}
+    else {const x=shopState(id,needAhead(7)[id]||0); let g=0; if(x.left>0) g=buyPlan(p,x.left).g; if(g>0) stPut(id,g,"Покупка"); else if(!stHas(id)) stSet(id,0,"Добавлен"); sh.bought[id]=g||true}
     if(ctx.shId) closeSheet(); commit(); return}
   if(a==="sh_reset"){document.getElementById("shMsg").innerHTML=`<div class="hint warn">Начать список на новую неделю? Отметки «куплено» обнулятся, «Другие блюда» очистятся. Запасы и наборы останутся.</div><button class="btn danger block" data-act="sh_resetok">Да, новая неделя</button>`; return}
   if(a==="sh_resetok"){sh.bought={}; sh.extra=[]; sh.week=curWeekIso(); shFilter="buy"; commit(); return}
   if(a==="sh_keep"){sh.week=curWeekIso(); commit(); return}
-  if(a==="sh_copy"){const need=shopNeed(), ah=needAhead(7); const lines=Object.entries(need).filter(([id,g])=>P(id)&&g>0).map(([id])=>[id,shopState(id,ah[id]||0)]).filter(([,x])=>x.left>0).map(([id,x])=>"• "+P(id).name.split(" (")[0]+" — "+x.short);
-    const lx=sh.extra.filter(x=>!x.bought&&P(x.pid)&&num(x.g)>0).map(x=>"• "+P(x.pid).name.split(" (")[0]+" — "+amtTxt(P(x.pid),num(x.g),true)+(x.src?" ("+x.src+")":""));
+  if(a==="sh_copy"){const need=shopNeed(), ah=needAhead(7); const lines=Object.entries(need).filter(([id,g])=>P(id)&&g>0).map(([id])=>[id,shopState(id,ah[id]||0)]).filter(([,x])=>x.left>0).map(([id,x])=>"• "+ruOf(P(id)).split(" (")[0]+(deOf(P(id))?" ("+deOf(P(id))+")":"")+" — "+x.short);
+    const lx=sh.extra.filter(x=>!x.bought&&P(x.pid)&&num(x.g)>0).map(x=>"• "+ruOf(P(x.pid)).split(" (")[0]+" — "+buyLine(buyPlan(P(x.pid),num(x.g)))+(x.src?" ("+x.src+")":""));
     const all=lines.concat(lx); const t=all.length?"Купить:\n"+all.join("\n"):"Всё есть"; const m=document.getElementById("shMsg");
     const show=()=>{m.innerHTML=`<div class="field"><label for="shOut">Выделите и скопируйте</label><textarea id="shOut" rows="5" readonly></textarea></div>`; const ta=document.getElementById("shOut"); ta.value=t; ta.focus(); ta.select()};
     try{navigator.clipboard.writeText(t).then(()=>{m.innerHTML=`<div class="hint">Список скопирован, можно вставить в Заметки или мессенджер.</div>`},show)}catch(x){show()} return}
@@ -2724,7 +2735,7 @@ document.addEventListener("click",e=>{
   if(a==="shx_dish"){openSheet("Какое блюдо?",`<div class="field"><label for="shxN">Порций</label><input id="shxN" type="number" inputmode="numeric" value="2"></div><div class="list">${S.dishes.map(d=>`<button class="row" data-act="shx_dishok" data-id="${esc(d.id)}"><span class="w"><span class="n">${esc(d.name)}</span><span class="h">${esc(d.items.map(it=>(P(it.pid)?.name||"?").split(" (")[0]).join(", "))}</span></span><span class="r">+</span></button>`).join("")}</div>`); return}
   if(a==="shx_dishok"){const d=S.dishes.find(x=>x.id===b.dataset.id), n=Math.max(1,num(document.getElementById("shxN").value)||1); if(!d) return; const src=d.name+" ×"+n;
     d.items.forEach(it=>{if(P(it.pid)) shxPush(it.pid,num(it.g)*n,src)}); closeSheet(); commit(); return}
-  if(a==="shx_buy"){const x=sh.extra.find(y=>y.id===b.dataset.x); if(x){x.bought=!x.bought; if(x.bought) stPut(x.pid,num(x.g),"Покупка: "+(x.src||"другое")); else stTake(x.pid,num(x.g),"Отмена покупки"); if(ctx.shX) closeSheet(); commit()} return}
+  if(a==="shx_buy"){const x=sh.extra.find(y=>y.id===b.dataset.x); if(x){x.bought=!x.bought; const bg=(buyPlan(P(x.pid),num(x.g))||{g:num(x.g)}).g; if(x.bought){x.boughtG=bg; stPut(x.pid,bg,"Покупка: "+(x.src||"другое"))} else stTake(x.pid,num(x.boughtG)||bg,"Отмена покупки"); if(ctx.shX) closeSheet(); commit()} return}
   if(a==="shx_del"){sh.extra=sh.extra.filter(y=>y.id!==b.dataset.x); closeSheet(); commit(); return}
   if(a==="shx_clear"){sh.extra=[]; commit(); return}
   if(a==="shx_save"){openSheet("Сохранить набор",`<div class="field"><label for="shxName">Название</label><input id="shxName" placeholder="Например: Гости в субботу"></div><button class="btn primary block" data-act="shx_saveok">Сохранить</button>`); return}
@@ -3558,7 +3569,7 @@ function viewGen(){
   const card=x=>{const ev=x.ev;
     return `<button class="gcard" data-act="gen_open" data-k="${esc(x.c.key)}"><span class="gc-top"><span class="gc-n">${esc(x.c.name)}</span><span class="gc-k num">${r(ev.m[0])}<small>ккал</small></span></span>
       <span class="gc-mid"><span class="tagp gsrc">${esc(x.c.src)}</span>${ev.exp?`<span class="tagx">срок скоро</span>`:""} <span class="gc-mac num">Б ${r(ev.m[1])} · Ж ${r(ev.m[2])} · У ${r(ev.m[3])}</span></span>
-      <span class="gc-bot">${ev.miss.length?`<span class="pill warn">не хватает: ${esc(ev.miss.slice(0,2).map(m=>m.p.name.split(" (")[0].toLowerCase()).join(", "))}${ev.miss.length>2?"…":""}</span>`:`<span class="pill ok">всё есть дома</span>`}<span class="gc-dev">${devTxt(ev.m[0],t[0],"ккал")}</span></span></button>`};
+      <span class="gc-bot">${ev.miss.length?`<span class="pill warn">нет дома: ${esc(ev.miss.slice(0,2).map(m=>m.p.name.split(" (")[0].toLowerCase()).join(", "))}${ev.miss.length>2?"…":""}</span>`:`<span class="pill ok">всё есть дома</span>`}<span class="gc-dev">${devTxt(ev.m[0],t[0],"ккал")}</span></span></button>`};
   h+=full.length?`<div class="grp">Можно приготовить сейчас</div>${full.slice(0,genShowAll?40:8).map(card).join("")}`:`<div class="hint">Ни одно блюдо не собирается полностью из запасов. Ниже то, что ближе всего, с заменами.</div>`;
   if(part.length) h+=`<div class="grp">Почти: не хватает 1–2 продуктов</div>${part.filter(x=>x.ev.miss.length<=2).slice(0,genShowAll?40:6).map(card).join("")}`;
   if(!genShowAll&&(full.length>8||part.length>6)) h+=`<button class="btn block ghost" data-act="gen_all">Показать все варианты</button>`;
@@ -3689,7 +3700,7 @@ function viewPlan(){
     const dt=pDate(day.iso), title=WD[d]+", "+dt.getDate()+" "+MONTHS[dt.getMonth()];
     const rows=day.meals.map((m,mi)=>{const s=S.slots.find(x=>x.key===m.slot), mm=mealMac(m), sm=A.ms.get(m)||[], eaten=day.iso===isoToday()&&S.eaten.done.includes(m.slot);
       if(!m.off&&!past){all+=mm[0]; fromStock+=mm[0]-sm.reduce((a,[pid,g])=>{const p=prodOf(pid); return a+(p?p.kcal*g/100:0)},0)}
-      return `<button class="row pl-m${m.off?" off":""}" data-act="pl_open" data-day="${day.iso}" data-m="${mi}"><span class="w"><span class="h">${esc(s?s.name:m.slot)}${eaten?" · съедено ✓":""}</span><span class="n">${m.off?"Пропуск":esc(m.name)}</span>${!m.off&&sm.length?`<span class="h t-warn">докупить: ${esc(sm.map(([pid,g])=>prodOf(pid).name.split(" (")[0].toLowerCase()+" "+fmtG(g)).join(", "))}</span>`:""}</span><span class="r num">${m.off?"–":r(mm[0])}<br><span style="color:var(--protein)">Б ${m.off?"–":r(mm[1])}</span></span></button>`}).join("");
+      return `<button class="row pl-m${m.off?" off":""}" data-act="pl_open" data-day="${day.iso}" data-m="${mi}"><span class="w"><span class="h">${esc(s?s.name:m.slot)}${eaten?" · съедено ✓":""}</span><span class="n">${m.off?"Пропуск":esc(m.name)}</span></span><span class="r num">${m.off?"–":r(mm[0])}<br><span style="color:var(--protein)">Б ${m.off?"–":r(mm[1])}</span></span></button>`}).join("");
     const missing=S.slots.filter(sl=>!day.meals.some(x=>x.slot===sl.key)&&!(day.iso===isoToday()&&S.eaten.done.includes(sl.key))&&!past);
     const ph=missing.map(sl=>`<div class="row" style="cursor:default"><span class="w"><span class="h">${esc(sl.name)}</span><span class="n t-mut">Из запасов не собрать — будет стандартное блюдо</span></span></div>`).join("");
     return `<div class="grp pl-dh"><span>${title}${day.iso===isoToday()?" · сегодня":""}</span><span class="num">${r(tot[0])} / ${r(T.kcal)} · Б ${r(tot[1])}/${r(T.p)}</span></div><section class="card" style="gap:0;padding-block:4px">${rows+ph||`<div class="empty">Все приёмы на сегодня уже отмечены</div>`}</section>`}).join("");
@@ -3710,7 +3721,7 @@ function sheetPlanMeal(){
     <div class="gs-mac"><div><span class="num">${r(mm[0])}</span><small>ккал</small></div><div><span class="num">${r(mm[1])}</span><small>белок</small></div><div><span class="num">${r(mm[2])}</span><small>жиры</small></div><div><span class="num">${r(mm[3])}</span><small>углев.</small></div></div>
     <div class="note">День целиком: <b class="num">${r(tot[0])}</b> из ${r(T.kcal)} ккал, белок <b class="num">${r(tot[1])}</b> из ${r(T.p)} г.</div>
     <div class="stepper"><button class="btn" data-act="pl_k" data-d="-0.1" aria-label="Порция меньше">−</button><div class="gk">порция <b class="num">${String(Math.round((m.k||1)*100)/100).replace(".",",")}</b></div><button class="btn" data-act="pl_k" data-d="0.1" aria-label="Порция больше">+</button></div>
-    <div class="gil">${m.items.map(it=>{const p=prodOf(it.pid), sh=sm.get(it.pid); return `<div class="gi${sh?" miss":""}"><div class="gi-t"><span>${esc(p.name)}</span><b class="num">${amtHtml(p,it.g)}</b></div><div class="gi-s">${isOpt(it)?`<span class="t-mut">по желанию</span>`:sh?`<span class="t-bad">докупить ${fmtG(sh)}</span>`:`<span class="t-mut">из запасов</span>`}</div></div>`}).join("")}</div>
+    <div class="gil">${m.items.map(it=>{const p=prodOf(it.pid), sh=sm.get(it.pid); return `<div class="gi${sh?" miss":""}"><div class="gi-t"><span>${esc(p.name)}</span><b class="num">${amtHtml(p,it.g)}</b></div><div class="gi-s">${isOpt(it)?`<span class="t-mut">по желанию</span>`:sh?`<span class="t-mut">нет дома, будет в «Покупках»</span>`:`<span class="t-mut">из запасов</span>`}</div></div>`}).join("")}</div>
     ${m.tip?`<div class="note">${esc(m.tip)}</div>`:""}
     <button class="btn block" data-act="pl_repl">Заменить блюдо</button>
     <span class="flabel">Перенести в</span><div class="vchips" style="padding:0">${S.slots.filter(x=>x.key!==m.slot).map(x=>`<button class="vchip" data-act="pl_move" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
@@ -3723,7 +3734,7 @@ function sheetPlanRepl(){
   const list=slotCands(m.slot).map(c=>{const m0=c.items.reduce((a,it)=>a+prodOf(it.pid).kcal*it.g/100,0)||1, kk=Math.min(1.6,Math.max(0.5,Math.round(tk/m0*20)/20)), its=scaleItems(c.items,kk), mm=mealMac({items:its});
     const miss=its.filter(it=>!isOpt(it)&&(left[it.pid]||0)<it.g*0.97); return {c,kk,its,mm,miss}}).sort((a,b)=>(a.miss.length-b.miss.length)||Math.abs(a.mm[0]-tk)-Math.abs(b.mm[0]-tk)).slice(0,14);
   ctx.plRepl=list;
-  openSheet("Заменить: "+esc(m.name),`<div class="list">${list.map((x,i)=>`<button class="opt" data-act="pl_replok" data-i="${i}"><span class="top"><span class="ttl">${esc(x.c.name)}</span><span class="gr num" style="font-size:16px">${r(x.mm[0])} ккал</span></span><span class="ing">${esc(x.its.map(it=>prodOf(it.pid).name.split(" (")[0]+" "+r(it.g)+" г").join(" · "))}</span><span class="chips"><span class="chip p num">Б ${r(x.mm[1])}</span><span class="chip num">Ж ${r(x.mm[2])}</span><span class="chip num">У ${r(x.mm[3])}</span>${x.miss.length?`<span class="pill warn">докупить ${x.miss.length}</span>`:`<span class="pill ok">всё есть</span>`}</span></button>`).join("")}</div>`);
+  openSheet("Заменить: "+esc(m.name),`<div class="list">${list.map((x,i)=>`<button class="opt" data-act="pl_replok" data-i="${i}"><span class="top"><span class="ttl">${esc(x.c.name)}</span><span class="gr num" style="font-size:16px">${r(x.mm[0])} ккал</span></span><span class="ing">${esc(x.its.map(it=>prodOf(it.pid).name.split(" (")[0]+" "+r(it.g)+" г").join(" · "))}</span><span class="chips"><span class="chip p num">Б ${r(x.mm[1])}</span><span class="chip num">Ж ${r(x.mm[2])}</span><span class="chip num">У ${r(x.mm[3])}</span>${x.miss.length?`<span class="pill neutral">нет дома: ${x.miss.length}</span>`:`<span class="pill ok">всё есть дома</span>`}</span></button>`).join("")}</div>`);
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act; if(!a.startsWith("pl_")) return; MP();
