@@ -15,6 +15,7 @@ const PRICE={chicken:8.5,c_turkey:11,c_quark:2.4,c_skyr:3.3,tvorog:6,c_eggwhite:
 
 // Новые продукты: [id, группа, название, ккал, Б, Ж, У, €/кг]
 const ING_ROWS=[
+ ["c_spaghetti","Углеводы","Спагетти",359,12,1.9,72,1.6],
  ["bread","Углеводы","Хлеб тост",269,8.3,4.2,48,2.7],
  ["ham","Белок","Ветчина",112,20,3,1,13],
  ["c_turkeyham","Белок","Ветчина из индейки",105,21,1.5,1.5,12],
@@ -124,7 +125,7 @@ const DISHES=[
  // Ужины
  D("u1","d","Лосось с запечённым бататом и брокколи",35,[["c_salmon",130],["c_sweetpotato",250],["c_broccoli",200]]),
  D("u2","d","Минтай в томатном соусе с картофелем",35,[["c_pollock",250],["c_passata",200],["c_onion",50],["c_potato",300],["oil",5]]),
- D("u3","d","Креветки с чесноком, кабачком и пастой",20,[["c_shrimp",250],["c_zucchini",200],["penne",80],["oil",8]]),
+ D("u3","d","Креветки с чесноком, кабачком и пастой",20,[["c_shrimp",250],["c_zucchini",200],["c_spaghetti",80],["oil",8]]),
  D("u4","d","Творожная запеканка с ягодами",45,[["c_quark",350],["egg",60],["c_semolina",30],["c_berries",100],["c_honey",10]]),
  D("u5","d","Перцы, фаршированные фаршем и рисом",60,[["c_pepper",250],["c_beef5",170],["rice",50],["c_passata",150],["c_onion",40]]),
  D("u6","d","Фриттата с овощами и фетой",25,[["egg",180],["veg",200],["c_feta",40],["c_potato",150]]),
@@ -175,7 +176,7 @@ const NAMES={
  c_shrimp:["Креветки","Garnelen (TK)"], c_beef5:["Говяжий фарш 5%","Rinderhackfleisch, 5 % Fett"], egg:["Яйца","Eier, Größe M"],
  c_salmon:["Лосось","Lachsfilet (TK)"], c_whey:["Сывороточный протеин","Whey Protein","Порошок для коктейлей. В отделе спортивного питания в Kaufland и Lidl."],
  c_milk:["Молоко 3,5%","Vollmilch 3,5 %"], rice:["Рис жасмин","Jasminreis"], c_potato:["Картофель","Kartoffeln, festkochend"],
- c_oats:["Овсяные хлопья","Haferflocken, zart"], penne:["Макароны пенне","Penne"],
+ c_oats:["Овсяные хлопья","Haferflocken, zart"], penne:["Макароны пенне","Penne"], c_spaghetti:["Спагетти (сухие)","Spaghetti"],
  c_buckwheat:["Гречка","Buchweizen","Продаётся неподжаренной, светлой. На полке с крупами или с русскими продуктами."],
  c_beans:["Фасоль консервированная","Kidneybohnen (Dose)"], c_ricecake:["Рисовые хлебцы","Reiswaffeln"], c_granola:["Гранола","Knuspermüsli"],
  veg:["Овощная смесь замороженная","Gemüsemischung (TK)"], c_broccoli:["Брокколи","Brokkoli (TK)"], c_cucumber:["Огурцы и помидоры","Gurken, Tomaten"],
@@ -225,7 +226,7 @@ const PACKS={
  c_eggwhite:[500,BT,"500 мл"], tuna:[150,BN,"150 г"], c_pollock:[400,UP,"400 г, заморозка"], c_shrimp:[250,UP,"250 г, заморозка"],
  c_beef5:[500,UP,"500 г"], egg:[600,UP,"10 шт"], c_salmon:[250,UP,"2 филе, 250 г"], c_whey:[1000,BN,"1 кг"],
  c_milk:[1000,PKT,"1 л"], c_milk15:[1000,PKT,"1 л"], rice:[1000,PK,"1 кг"], c_potato:[2000,BAG,"2 кг"], c_oats:[500,PK,"500 г"],
- penne:[500,PK,"500 г"], c_buckwheat:[500,PK,"500 г"], c_beans:[250,BN,"250 г"], c_ricecake:[100,UP,"12 шт"],
+ penne:[500,PK,"500 г"], c_spaghetti:[500,PK,"500 г"], c_buckwheat:[500,PK,"500 г"], c_beans:[250,BN,"250 г"], c_ricecake:[100,UP,"12 шт"],
  c_granola:[500,PK,"500 г"], veg:[750,PKT,"750 г, заморозка"], c_broccoli:[750,PKT,"750 г, заморозка"], c_berries:[500,PKT,"500 г, заморозка"],
  c_dates:[200,UP,"200 г"], oil:[1000,BT,"1 л"], c_pb:[350,BN,"350 г"], c_nuts:[200,UP,"200 г"], c_cheese_light:[250,UP,"250 г, ломтиками"],
  c_mackerel:[250,UP,"250 г"], c_passata:[500,PK,"500 г"], bread:[500,PK,"500 г"], ham:[200,UP,"200 г"], c_turkeyham:[150,UP,"150 г"],
