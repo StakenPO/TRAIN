@@ -400,6 +400,98 @@ const TIME_TXT={fast:"быстро",mid:"средне",long:"долго"};
 const MEAL_SLOTS={b:["breakfast"],l:["lunch","dinner"],d:["dinner","lunch"],s:["snack","late"]};
 const fitsSlot=(dish,key)=>(MEAL_SLOTS[dish.m]||[]).includes(key);
 
-const MENU={PRICE,ING,DISHES,UNITS,NAMES,PACKS,STEPS,OLD_T,STEPS_BY_NAME,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot};
+/* ===================== ПОДБОР МЕНЮ НА ДЕНЬ =====================
+   Чистые функции: всё нужное передаётся в opt, чтобы одинаково работать в приложении и в тестах.
+   opt: {slots:[{key,share}], T:{kcal,p,f}, dishes:[{id,m,name,t,bulk,items:[[id,g]]}],
+         ing(id)->{kcal,p,f,c}, price(id)->€/кг, snap(id,g)->г, time:"fast|mid|any", budget:"cheap|mid|any",
+         weekend, recent:[id], dislike:[id], noBuy:[id], leftovers:[id], lock:{slot:dishId}, avoid:{slot:[id]},
+         fits(dish,slotKey), rnd()} */
+const PRICE_TAG=c=>c<1.5?"€":c<=3?"€€":"€€€";
+function dishCost(items,price){return items.reduce((a,[id,g])=>a+(price(id)||0)*g/1000,0)}
+function macOf(items,ing){return items.reduce((a,[id,g])=>{const x=ing(id); if(!x) return a; const k=g/100; return [a[0]+x.kcal*k,a[1]+x.p*k,a[2]+x.f*k,a[3]+x.c*k]},[0,0,0,0])}
+function defSnap(id,g){const u=UNITS[id]; if(u&&u.pc) return Math.max(u.step,Math.round(g/u.pc/u.step)*u.step)*u.pc;
+  if(u&&u.sp){const big=g>=u.sp[1]*0.75, one=big?u.sp[1]:u.sp[0]; return Math.max(0.5,Math.round(g/one*2)/2)*one}
+  return g<30?Math.max(1,Math.round(g)):Math.round(g/5)*5}
+const isCounted=(id,snap)=>{const u=UNITS[id]; return !!(u&&(u.pc||u.sp))};
+// Кандидаты на приём с фильтрами; если меньше 3, сначала снимается бюджет, потом время
+function slotCands(opt,key,used){
+  const time=opt.weekend?"any":opt.time||"any", budget=opt.budget||"any";
+  const base=opt.dishes.filter(d=>(opt.fits?opt.fits(d,key):fitsSlot(d,key))&&!(opt.dislike||[]).includes(d.id)&&!used.includes(d.id)
+    &&!d.items.some(([id])=>(opt.noBuy||[]).includes(id))&&!((opt.avoid||{})[key]||[]).includes(d.id)
+    &&(!(opt.recent||[]).includes(d.id)||(opt.leftovers||[]).includes(d.id)));
+  const tOk=(d,t)=>t==="fast"?d.t<=20:t==="mid"?d.t<=45:true;
+  const bOk=(d,b)=>{const c=dishCost(d.items,opt.price); return b==="cheap"?c<1.5:b==="mid"?c<=3:true};
+  let list=base.filter(d=>tOk(d,time)&&bOk(d,budget)), relaxed=[];
+  if(list.length<3&&budget!=="any"){list=base.filter(d=>tOk(d,time)); relaxed.push("budget")}
+  if(list.length<3&&time!=="any"){list=base.slice(); relaxed.push("time")}
+  return {list,relaxed};
+}
+// Граммы под норму дня: белковую часть и остальное масштабируем раздельно, затем округляем до удобного
+function solvePortions(picks,opt){
+  const T=opt.T, ing=opt.ing, snap=opt.snap||defSnap, Pt=T.p+4;
+  const isProt=id=>{const x=ing(id); return x&&x.kcal>0&&x.p*4/x.kcal>=0.4};
+  let meals=picks.map(({key,share,dish})=>{const m=macOf(dish.items,ing)[0]||1, k=Math.min(2.2,Math.max(0.45,T.kcal*share/m));
+    return {key,dish,items:dish.items.map(([id,g])=>[id,g*k])}});
+  const parts=()=>{let Kp=0,Pp=0,Ks=0,Ps=0; meals.forEach(ml=>ml.items.forEach(([id,g])=>{const x=ing(id); if(!x) return; if(isProt(id)){Kp+=x.kcal*g/100;Pp+=x.p*g/100}else{Ks+=x.kcal*g/100;Ps+=x.p*g/100}})); return {Kp,Pp,Ks,Ps}};
+  const {Kp,Pp,Ks,Ps}=parts();
+  let a=T.kcal/Math.max(1,Kp+Ks), b=a;
+  if(a*(Pp+Ps)<Pt){const det=Kp*Ps-Ks*Pp; if(Math.abs(det)>1e-6){a=(T.kcal*Ps-Ks*Pt)/det; b=(Kp*Pt-T.kcal*Pp)/det}}
+  a=Math.min(2.6,Math.max(0.5,a)); b=Ks>0?Math.min(1.9,Math.max(0.3,(T.kcal-a*Kp)/Ks)):b;
+  const baseG=(ml,id)=>(ml.dish.items.find(z=>z[0]===id)||[0,1])[1];
+  meals.forEach(ml=>{ml.items=ml.items.map(([id,g])=>[id,snap(id,Math.min(g*(isProt(id)?a:b),baseG(ml,id)*2.6))])});
+  // ни один приём не меньше 60% своей доли: иначе перекус превращается в пару ложек
+  meals.forEach((ml,mi)=>{const want=T.kcal*picks[mi].share, k=macOf(ml.items,ing)[0]; if(k>0&&k<want*0.6){const f=want*0.65/k; ml.items=ml.items.map(([id,g])=>[id,snap(id,g*f)])}});
+  const cap=(mi,id,g)=>{const b=(meals[mi].dish.items.find(z=>z[0]===id)||[0,g])[1], ml=meals[mi], x=ing(id), want=T.kcal*picks[mi].share;
+    const cur=ml.items.find(z=>z[0]===id)[1], rest=macOf(ml.items,ing)[0]-x.kcal*cur/100, floor=x.kcal>0?(want*0.6-rest)*100/x.kcal:0;
+    return Math.max(Math.min(g,b*2.6),Math.min(floor,b*2.6))};
+  // добор калорий и белка продуктами в граммах
+  const flexList=()=>{const out=[]; meals.forEach((ml,mi)=>ml.items.forEach(([id,g],ii)=>{const x=ing(id); if(x&&x.kcal>=40&&!isCounted(id)) out.push({mi,ii,id,x,g})})); return out};
+  for(let it=0;it<6;it++){
+    const all=meals.flatMap(ml=>ml.items), m=macOf(all,ing), dk=T.kcal-m[0], dp=Pt-m[1];
+    if(Math.abs(dk)<=30&&dp<=0) break;
+    const fl=flexList(); if(!fl.length) break;
+    let pick;
+    if(dp>0) pick=fl.filter(f=>isProt(f.id)).sort((x,y)=>y.x.p/y.x.kcal-x.x.p/x.x.kcal)[0];
+    const roomy=f=>macOf(meals[f.mi].items,ing)[0]>T.kcal*picks[f.mi].share*0.75; // не ужимать и так маленький приём
+    if(!pick) pick=(dk<0?fl.filter(f=>!isProt(f.id)&&roomy(f)):fl).sort((x,y)=>y.g*y.x.kcal-x.g*x.x.kcal)[0]||(dk<0?fl.filter(roomy)[0]:fl[0]);
+    if(!pick) break;
+    let need=dp>0&&isProt(pick.id)?Math.max(dp/pick.x.p*100,0):dk/pick.x.kcal*100;
+    if(dp>0&&isProt(pick.id)){ // белок добираем, калории потом уберём гарниром
+      const ng=pick.g+need; meals[pick.mi].items[pick.ii][1]=snap(pick.id,cap(pick.mi,pick.id,Math.min(ng,pick.g*2.5)));
+    } else {const ng=Math.max(pick.g*0.3,pick.g+need); meals[pick.mi].items[pick.ii][1]=snap(pick.id,cap(pick.mi,pick.id,ng))}
+  }
+  meals.forEach(ml=>{ml.items=ml.items.filter(([,g])=>g>0); ml.mac=macOf(ml.items,ing); ml.cost=dishCost(ml.items,opt.price)});
+  const tot=meals.reduce((a,ml)=>a.map((v,i)=>v+ml.mac[i]),[0,0,0,0]);
+  return {meals,tot,cost:meals.reduce((a,ml)=>a+ml.cost,0)};
+}
+function scoreDay(r,T){return Math.max(0,Math.abs(r.tot[0]-T.kcal)-50)*2+Math.abs(r.tot[0]-T.kcal)*0.05+Math.max(0,T.p-r.tot[1])*6+(T.f?Math.max(0,r.tot[2]-T.f*1.25)*0.6:0)+r.cost*0.15}
+function planDay(opt){
+  const rnd=opt.rnd||Math.random, tries=opt.tries||70; let best=null; const relaxed={};
+  // доля продуктов блюда, которые уже есть дома в нужном количестве: такие блюда в первую очередь
+  const homeShare=d=>opt.home?d.items.filter(([id,g])=>opt.home(id)>=g*0.8).length/d.items.length:0;
+  const pickW=(list,key)=>{ // чаще белковые и остатки, но с разнообразием
+    const w=list.map(d=>{const m=macOf(d.items,opt.ing); return 0.4+Math.min(1.5,m[1]*4/Math.max(1,m[0])*3)+((opt.leftovers||[]).includes(d.id)?2:0)+homeShare(d)*2});
+    let s=w.reduce((a,b)=>a+b,0)*rnd(); for(let i=0;i<list.length;i++){s-=w[i]; if(s<=0) return list[i]} return list[list.length-1]};
+  for(let t=0;t<tries;t++){
+    const used=[], picks=[];
+    for(const sl of opt.slots){
+      const lockId=(opt.lock||{})[sl.key], locked=lockId&&opt.dishes.find(d=>d.id===lockId);
+      let dish=locked;
+      if(!dish){const c=slotCands(opt,sl.key,used); if(c.relaxed.length) relaxed[sl.key]=c.relaxed; if(!c.list.length) continue; dish=pickW(c.list,sl.key)}
+      used.push(dish.id); picks.push({key:sl.key,share:sl.share,dish});
+    }
+    if(!picks.length) break;
+    const r=solvePortions(picks,opt), sc=scoreDay(r,opt.T);
+    if(!best||sc<best.sc) best=Object.assign(r,{sc});
+    if(best.sc<8&&t>=12) break;
+  }
+  if(!best) return null;
+  best.ok=Math.abs(best.tot[0]-opt.T.kcal)<=50&&best.tot[1]>=opt.T.p;
+  best.relaxed=relaxed;
+  best.meals.forEach(ml=>{ml.left=(opt.leftovers||[]).includes(ml.dish.id); ml.tag=PRICE_TAG(ml.cost); ml.home=!!opt.home&&ml.items.every(([id,g])=>opt.home(id)>=g)});
+  return best;
+}
+
+const MENU={PRICE,ING,DISHES,UNITS,NAMES,PACKS,STEPS,OLD_T,STEPS_BY_NAME,timeTag,TIME_TXT,MEAL_SLOTS,fitsSlot,planDay,slotCands,solvePortions,dishCost,macOf,PRICE_TAG,defSnap};
 if(typeof module!=="undefined"&&module.exports) module.exports=MENU; else root.MENU=MENU;
 })(typeof window!=="undefined"?window:globalThis);
