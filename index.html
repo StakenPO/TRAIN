@@ -1062,6 +1062,29 @@ body.notabs .toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
   .sheet,.shade,.sheetwrap.closing .sheet,.sheetwrap.closing .shade,#view.enter>*{animation:none!important}
   .btn:active,.opt:active,.item:active,.row:active,.gcard:active,.qa-b:active,.avatar:active,.tab:active .ti{transform:none}
 }
+
+/* ===== Сетка отступов раздела «Питание»: 4 / 8 / 12 / 16 / 24 ===== */
+#view[data-mode="food"]{gap:0}
+#view[data-mode="food"]>*{margin-bottom:0}
+#view[data-mode="food"]>*+*{margin-top:12px}
+#view[data-mode="food"]>.toprow{margin-top:8px}
+#view[data-mode="food"]>.toprow .eyebrow{line-height:18px;min-height:18px;white-space:nowrap}
+#view[data-mode="food"]>.navseg{margin-top:16px}
+#view[data-mode="food"]>.subnav{margin-top:16px}
+#view[data-mode="food"]>.lead{margin:8px 4px 0}
+#view[data-mode="food"]>.lead+*{margin-top:16px}
+#view[data-mode="food"]>.seg:not(.navseg)+.field.search{margin-top:12px}
+#view[data-mode="food"]>.field.search+*{margin-top:20px}
+#view[data-mode="food"]>.field.search+#dbList,#view[data-mode="food"]>.field.search+#prodList{margin-top:16px}
+#view[data-mode="food"]>.grp{margin:24px 16px 0}
+#view[data-mode="food"]>.grp+*{margin-top:8px}
+#dbList>.grp,#prodList>.grp{margin:24px 16px 8px}
+#dbList>.grp:first-child,#prodList>.grp:first-child{margin-top:0}
+#dbList .flist{display:flex;flex-direction:column;gap:12px}
+.dcard{gap:0;padding:16px}
+.dcard .top{align-items:flex-start;gap:12px}
+.dcard .ing{margin-top:6px;line-height:18px}
+.dcard .dfoot{margin-top:10px}
 </style>
 <style>
 html,body{margin:0}
@@ -1339,7 +1362,7 @@ function kcalState(v,t){const d=v-t; if(Math.abs(d)<=t*0.03) return ["ok","в ц
 /* ---------- Экраны ---------- */
 function render(){
   renderTabs();
-  const v=document.getElementById("view");
+  const v=document.getElementById("view"); v.dataset.mode=mode;
   const body = tab==="day"?viewDay():tab==="dishes"?viewDishDB():tab==="cook"?viewCook():tab==="products"?viewProducts():tab==="shop"?viewShop():tab==="stock"?viewStock()
     :tab==="workout"?viewWorkout():tab==="program"?viewProgram():tab==="history"?viewHistory():tab==="today"?viewToday():tab==="calendar"?viewCalendar():tab==="analytics"?viewAnalytics():tab==="photos"?viewPhotos():tab==="weight"?viewWeight():tab==="compare"?viewCompare():viewGoal();
   const seg=navSeg(), back=tab==="goal"?`<button class="navback" data-act="${gPage?"gback":"back"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${gPage?"Профиль":"Назад"}</button>`:"";
