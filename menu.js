@@ -470,7 +470,7 @@ function planDay(opt){
   // доля продуктов блюда, которые уже есть дома в нужном количестве: такие блюда в первую очередь
   const homeShare=d=>opt.home?d.items.filter(([id,g])=>opt.home(id)>=g*0.8).length/d.items.length:0;
   const pickW=(list,key)=>{ // чаще белковые и остатки, но с разнообразием
-    const w=list.map(d=>{const m=macOf(d.items,opt.ing); return 0.4+Math.min(1.5,m[1]*4/Math.max(1,m[0])*3)+((opt.leftovers||[]).includes(d.id)?2:0)+homeShare(d)*2});
+    const w=list.map(d=>{const m=macOf(d.items,opt.ing); return 0.4+Math.min(1.5,m[1]*4/Math.max(1,m[0])*3)+((opt.leftovers||[]).includes(d.id)?2:0)+homeShare(d)*2+(d.own?1.5:0)}); // свои блюда предлагаются чаще
     let s=w.reduce((a,b)=>a+b,0)*rnd(); for(let i=0;i<list.length;i++){s-=w[i]; if(s<=0) return list[i]} return list[list.length-1]};
   for(let t=0;t<tries;t++){
     const used=[], picks=[];
