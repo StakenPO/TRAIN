@@ -54,7 +54,7 @@ export default async a => {
   await reset(); await a.ev('scrollTo(0,300)'); const y = await a.ev('scrollY');
   for (const q of ['z1', 'lb_turkey_beans', 'pm4']) { await a.ev(`(()=>{dbQ=${JSON.stringify('')}+dishById("${q}").name.toLowerCase(); render()})()`); await a.click(`.dcard[data-id="${q}"]`);
     a.ok(await a.ev(`document.getElementById("sheetTitle").textContent===dishById("${q}").name&&document.querySelectorAll("#sheet .steps li").length===cookInfo({recipe:"${q}",name:""}).steps.length&&document.querySelectorAll("#sheet .steps li").length>0`), q + ': название и шаги');
-    a.ok(await a.ev('["cook_db","prep_fav","rc_ver","prep_n","prep_cooked"].every(k=>document.querySelector("#sheet [data-act="+k+"]"))'), q + ': действия на месте'); await a.shot('05_' + q, false); await a.ev('closeSheet()'); await a.sleep(250) }
+    a.ok(await a.ev('["cook_db","prep_fav","rc_ver","prep_n","prep_cooked","rp_ses"].every(k=>document.querySelector("#sheet [data-act="+k+"]"))'), q + ': действия на месте'); await a.shot('05_' + q, false); await a.ev('closeSheet()'); await a.sleep(250) }
   await reset(); await a.click('.dcard[data-id="my:cv1"]'); a.ok(/Отварите рис/.test(await a.ev('document.querySelector("#sheet .steps").innerText')), 'своё блюдо: страница с шагами');
   await a.click('#sheet [data-act=dedit]'); await a.sleep(250); a.ok(await a.ev('editDish&&editDish.id==="cv1"&&document.getElementById("sheet").hidden'), 'своё блюдо: изменить'); await reset();
   await a.click('.dcard[data-id="cv2"]'); a.ok(await a.ev('editDish&&editDish.id==="cv2"'), 'пустое блюдо — сразу в редактор'); await reset();
@@ -67,9 +67,9 @@ export default async a => {
 
   // 7а. Фото: у каждого рецепта — своё с авторством или рисунок; ничего не грузится с чужих сайтов; связь переживает резервную копию
   await a.ev('performance.clearResourceTimings(), performance.setResourceTimingBufferSize(5000), 1');
-  const R = await J(`(()=>{const o={photo:0,none:0,bad:[]}; ALLDB.forEach(d=>{const ph=LIBRARY.PHOTOS[d.id]; sheetDbDish(d.id); const f=document.querySelector("#sheet .rhero"), x=lbCard({d,rec:RCP.fromBase(d),mac:recMac(d),tags:[],can:0,miss:null}), t=document.createElement("div"); t.innerHTML=x;
-    if(ph){o.photo++; const l=[...f.querySelectorAll("figcaption a")].map(y=>y.href), tx=f.innerText; if(f.querySelector("img").getAttribute("src")!==ph.f||l[0]!==new URL(ph.src).href||!/^https:..creativecommons.org.(licenses.by(-sa)?.2.0|publicdomain.zero.1.0).$/.test(l[1])||!tx.includes(ph.by)||ph.title&&!tx.includes(ph.title)||!tx.includes(ph.lic)||!/обрезано/.test(tx)||t.querySelector("img").getAttribute("src")!==ph.f) o.bad.push(d.id)}
-    else {o.none++; if(f||t.querySelector("img")||!t.querySelector(".rph svg")||!t.querySelector(".ttl").textContent||!document.querySelector("#sheet .steps li")) o.bad.push(d.id)}}); closeSheet(); return o})()`);
+  const R = await J(`(()=>{const o={photo:0,none:0,bad:[]}; ALLDB.forEach(d=>{const ph=LIBRARY.PHOTOS[d.id]; sheetDbDish(d.id); const f=document.querySelector("#sheet .rhero:not(.none)"), cr=document.querySelector("#sheet .rcredit"), x=lbCard({d,rec:RCP.fromBase(d),mac:recMac(d),tags:[],can:0,miss:null}), t=document.createElement("div"); t.innerHTML=x;
+    if(ph){o.photo++; const l=[...cr.querySelectorAll("a")].map(y=>y.href), tx=cr.innerText; if(f.querySelector("img").getAttribute("src")!==ph.f||!f.querySelector(".rcr").innerText.includes(ph.by)||l[0]!==new URL(ph.src).href||!/^https:..creativecommons.org.(licenses.by(-sa)?.2.0|publicdomain.zero.1.0).$/.test(l[1])||!tx.includes(ph.by)||ph.title&&!tx.includes(ph.title)||!tx.includes(ph.lic)||!/обрезано/.test(tx)||t.querySelector("img").getAttribute("src")!==ph.f) o.bad.push(d.id)}
+    else {o.none++; if(f||cr||!document.querySelector("#sheet .rhero.none svg")||t.querySelector("img")||!t.querySelector(".rph svg")||!t.querySelector(".ttl").textContent||!document.querySelector("#sheet .steps li")) o.bad.push(d.id)}}); closeSheet(); return o})()`);
   a.ok(!R.bad.length && R.photo + R.none === await a.ev('ALLDB.length'), 'фото с названием, автором, источником и лицензией или рисунок: ' + JSON.stringify(R)); a.log('photo', R.photo, 'placeholder', R.none);
   await reset(); for (let i = 0; i < 12; i++) { await a.ev('scrollTo(0,document.documentElement.scrollHeight)'); await a.sleep(150) }
   { const r = await J('performance.getEntriesByType("resource").map(x=>x.name)'), ext = r.filter(u => !u.startsWith(a.URL0)); a.ok(!ext.length && r.filter(u => u.includes('/img/r/')).length > 150, 'все фото — со своего адреса, чужих запросов нет: ' + r.length + ' ' + ext.slice(0, 3)) }
@@ -83,7 +83,7 @@ export default async a => {
     await a.ev('(()=>{S.dishes=[];S.recMeta={};S.favRec=[];commit(false)})()'); a.ok(await a.ev(`photoOf("${my}")===null`), 'до восстановления версии нет');
     await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(file)}); document.querySelector("#bkMsg [data-act=bkok]").click()})()`); await a.sleep(400); await a.go();
     a.ok(await a.ev(`JSON.stringify([photoOf("${my}"),photoOf("o4")])`) === was && await a.ev('S.favRec.includes("o4")'), 'после импорта и перезапуска фото, автор и лицензия те же');
-    await a.ev(`(()=>{mode="food";tab="dishes";render();sheetDbDish("${my}")})()`); a.ok(await a.ev('document.querySelector("#sheet .rhero figcaption").innerText.includes(LIBRARY.PHOTOS.o4.by)'), 'авторство видно и у своей версии'); await a.sleep(500); await a.shot('07_credit', false);
+    await a.ev(`(()=>{mode="food";tab="dishes";render();sheetDbDish("${my}")})()`); a.ok(await a.ev('document.querySelector("#sheet .rcredit").innerText.includes(LIBRARY.PHOTOS.o4.by)'), 'авторство видно и у своей версии'); await a.sleep(500); await a.shot('07_credit', false);
     await a.ev('closeSheet()') }
 
   // 8. Просмотр ничего не меняет в данных, рецепты прежние; фото с авторством и файлом

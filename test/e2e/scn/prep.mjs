@@ -9,11 +9,11 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   await a.ev('document.querySelector(".dcard").click()'); await a.sleep(300);
   a.log('sheet', await a.ev('document.getElementById("sheetTitle").innerText'), '|', await a.ev('document.querySelector(".lblcmp").innerText.replace(/\\n/g," ")'));
   await a.shot('prep_sheet', false);
-  await a.click('[data-act=prep_n][data-v="5"]'); await a.sleep(200);
+  await a.click('[data-act=prep_n][data-d="1"]'); await a.click('[data-act=prep_n][data-d="1"]'); a.ok(await a.ev('prepN===5&&/^5/.test(document.getElementById("rpN").innerText)'), 'пять порций'); await a.sleep(200);
   a.log('5 порций', await a.ev('(document.querySelector(".hint")||{}).innerText'));
   const id = await a.ev('dishById([...document.querySelectorAll("[data-act=prep_n]")][0].dataset.id).id');
   const before = await a.ev('stG(ownId("chicken"))');
-  await a.click('[data-act=prep_n][data-v="3"]'); await a.sleep(200);
+  await a.click('[data-act=prep_n][data-d="-1"]'); await a.click('[data-act=prep_n][data-d="-1"]'); a.ok(await a.ev('prepN===3'), 'три порции'); await a.sleep(200);
   await a.click('[data-act=prep_cooked]'); await a.sleep(100); await a.click('[data-act=ck_ok]'); await a.sleep(300);
   a.log('chicken', before, '->', await a.ev('stG(ownId("chicken"))'), 'контейнер', await a.ev('RD().slice(-1)[0].n'));
   await a.ev('(()=>{rdUncook(RD().slice(-1)[0]); commit()})()'); await a.sleep(300); a.log('undo chicken', await a.ev('stG(ownId("chicken"))'));

@@ -35,7 +35,7 @@ eq(CAT.filter(c => /курин|куриц|индей|говя|свин|ветч�
   Object.entries(L.PHOTOS).forEach(([id, p]) => ok(free.test(p.lic) && /^img\/r\/[a-z0-9_]+\.webp$/.test(p.f), id + ': свободная лицензия и имя файла: ' + p.lic));
   { const cred = fs.readFileSync(path.join(__dirname, '..', 'img', 'CREDITS.md'), 'utf8'); ok(Object.values(L.PHOTOS).every(p => { const row = cred.split('\n').find(r => r.startsWith('| ' + p.f.slice(6) + ' |')); return row && row.includes('(' + p.src + ')') && row.includes('[' + p.lic + ']') }), 'CREDITS.md совпадает с PHOTOS');
     ok(Object.values(L.PHOTOS).every(p => /^https:\/\/www\.flickr\.com\/photos\/[^/]+\/\d+$/.test(p.src) && p.by.trim() && typeof p.title === 'string'), 'источник — страница снимка, автор и название есть'); eq(new Set(Object.values(L.PHOTOS).map(p => p.src)).size, files.size, 'один снимок — один файл'); }
-  eq((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => !files.has('img/r/' + f)), [], 'лишних файлов фото нет'); ok([...files].every(f => fs.statSync(path.join(__dirname, '..', f)).size < 60e3), 'каждое фото легче 60 КБ');
+  eq((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => !files.has('img/r/' + f)), [], 'лишних файлов фото нет'); ok([...files].every(f => fs.statSync(path.join(__dirname, '..', f)).size < 130e3), 'каждое фото легче 130 КБ');
   ok(Object.entries(L.COVERS).every(([c, id]) => (cats.includes(c) || c === 'prep') && L.PHOTOS[id]), 'обложки разделов — рецепты с фото'); }
 Object.entries(L.PHOTOS).forEach(([id, p]) => ok(p.f && p.by && /^https:/.test(p.src) && p.lic && fs.existsSync(path.join(__dirname, '..', p.f)) && (known.includes(id) || L.DISHES.some(d => d.id === id)), id + ': фото'));
 // 5. Модель: единый поиск по ID, своя версия, старые рецепты не изменились

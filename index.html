@@ -1005,7 +1005,52 @@ input.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #lbMore{margin-top:14px}
 .rfoot{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 0 calc(14px + env(safe-area-inset-bottom,0px));background:var(--surface)}
 .seg[data-lbf] button{font-size:0.764706rem;padding-inline:4px;white-space:nowrap}
-.rhero{margin:0}.rhero .rph{border-radius:18px}.rhero figcaption{margin-top:6px;font-size:0.705882rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.rhero figcaption a{color:inherit}
+/* Страница рецепта */
+.sheet.rp{max-height:calc(100% - env(safe-area-inset-top,0px) - 10px);height:100%;padding-top:0;padding-bottom:0;gap:0;overscroll-behavior-y:contain}
+.rp>*{flex:none}.rp .shead{order:0;margin-top:16px}.rp .shead h2{font-size:1.529412rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere}
+.rbar{position:sticky;top:0;height:0;z-index:3;display:flex;justify-content:flex-end}
+.rbt{position:absolute;top:0;left:calc(-1*max(16px,env(safe-area-inset-left,0px)));right:calc(-1*max(16px,env(safe-area-inset-right,0px)));height:60px;padding:0 70px 0 max(16px,env(safe-area-inset-left,0px));line-height:60px;background:var(--surface);border-bottom:1px solid var(--line);font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity 150ms var(--ease),visibility 150ms}
+.rbar.on .rbt{opacity:1;visibility:visible}.rbar.on .x{background:var(--raise);color:var(--ink)}
+.rp [id],.rp .rsec{scroll-margin-top:68px}
+.rbar .x{z-index:1;margin:8px -6px 0 0;width:44px;height:44px;background:rgba(10,14,16,.6);color:#fff;font-size:1rem}
+.rhero{margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));position:relative}
+.rhero .rph{max-height:52vh}.rhero.none .rph{aspect-ratio:auto;height:112px;background:var(--accent-soft);color:var(--accent)}.rhero.none .rph svg{width:44px}
+.rcr{appearance:none;border:0;position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);min-height:30px;padding:4px 12px;border-radius:99px;background:rgba(10,14,16,.6);color:#fff;font:inherit;font-size:0.705882rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.rcr::after{content:"";position:absolute;inset:-8px}
+.rmeta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px;font-size:0.882353rem;color:var(--muted)}.rmeta span+span::before{content:"·";margin-right:8px}.rmeta span:first-child{color:var(--accent);font-weight:600}
+.rkbju{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.rkbju div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px;border-radius:16px;background:var(--raise);min-width:0}
+.rkbju b{font-size:1.294118rem;font-weight:700;line-height:1.1}.rkbju span{font-size:0.705882rem;color:var(--muted);white-space:nowrap}.rkbju .p b{color:var(--protein)}
+.rper{margin-top:8px;font-size:0.764706rem;color:var(--muted)}
+.rlbl{margin-top:10px;padding:0;background:none;box-shadow:none;border-radius:0}.rlbl summary{min-height:44px;display:flex;align-items:center;font-size:0.882353rem;font-weight:600;color:var(--accent);cursor:pointer;padding:0}.rlbl .lnk{display:inline-flex;align-items:center;min-height:44px}
+.rsec{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:28px;margin-bottom:8px;min-height:44px}.rsec h3{margin:0;font-size:1.176471rem;font-weight:700}
+.rstp{display:flex;align-items:center;border-radius:99px;background:var(--raise)}.rstp span{min-width:74px;text-align:center;font-size:0.882353rem;white-space:nowrap}
+.rstp button{appearance:none;border:0;background:none;width:44px;height:44px;border-radius:50%;font-size:1.411765rem;line-height:1;color:var(--accent);cursor:pointer}.rstp button:disabled{color:var(--muted);opacity:.4}
+.rleft{font-size:0.882353rem;font-weight:600;color:var(--accent)}
+.ringr{appearance:none;border:0;background:none;width:100%;min-height:56px;padding:10px 0;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer}
+.ringr+.ringr{border-top:1px solid var(--line)}.ringr .w{flex:1;min-width:0}.ringr .n{display:block;font-weight:500;overflow-wrap:anywhere}.ringr .h{display:block;font-size:0.764706rem;color:var(--muted)}.ringr .h.warn{color:var(--warn)}
+.ringr .amt{flex:none;text-align:right;font-weight:650;white-space:nowrap}.ringr .amt small{display:block;font-size:0.764706rem;font-weight:400;color:var(--muted)}
+.rchk,.rnum{flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;font-style:normal}
+.rchk{width:26px;height:26px;border:2px solid var(--line)}.rchk svg,.rnum svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.rchk svg{opacity:0}
+[aria-checked="true"]>.rchk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}[aria-checked="true"]>.rchk svg{opacity:1}
+.ringr[aria-checked="true"] .w,.ringr[aria-checked="true"] .amt{opacity:.5}
+#rpIng .note{margin-top:10px}.rmiss{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 12px 12px 14px;border-radius:16px;background:var(--warn-soft);font-size:0.823529rem;line-height:1.35}.rmiss .btn{flex:none;min-height:44px;background:var(--surface)}
+.steps.rsteps{list-style:none;padding:0;gap:10px;font-size:1rem}
+.rstep{appearance:none;border:0;width:100%;min-height:56px;display:flex;align-items:flex-start;gap:12px;padding:14px;border-radius:16px;background:var(--raise);text-align:left;line-height:1.45;cursor:pointer}
+.rstep>span{flex:1;min-width:0;padding-top:2px}.rnum{width:28px;height:28px;background:var(--surface);color:var(--muted);font-size:0.882353rem}.rnum b{font-weight:700}.rnum svg{display:none}
+.rstep.cur{box-shadow:inset 0 0 0 2px var(--accent)}.rstep.cur .rnum{background:var(--accent-soft);color:var(--accent)}
+.rstep[aria-checked="true"] .rnum{background:var(--accent);color:var(--accent-ink)}.rstep[aria-checked="true"] .rnum b{display:none}.rstep[aria-checked="true"] .rnum svg{display:block}.rstep[aria-checked="true"]>span{opacity:.5}
+.rp .rsteps+.note{margin-top:12px}
+.rmores{margin-top:24px}.rmore{appearance:none;border:0;background:none;width:100%;min-height:50px;padding:8px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;font-weight:500;cursor:pointer}
+.rmore[hidden]{display:none}.rmore+.rmore{border-top:1px solid var(--line)}.rmore span{min-width:0;overflow-wrap:anywhere}.rmore svg{flex:none;width:18px;height:18px;stroke:var(--muted);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rcredit{margin:16px 0 0;font-size:0.705882rem;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;outline:none}.rcredit a{color:inherit}
+.rfix{position:sticky;bottom:0;z-index:2;margin:20px calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-top:1px solid var(--line);margin-top:auto}
+@media (max-width:350px){.rsec{gap:8px}.rsec h3{font-size:1.058824rem}.rstp span{min-width:66px;font-size:0.823529rem}.rkbju{gap:6px}}
+.rp>.rmores,.rp>.rcredit{margin-bottom:20px}
+.rslots{padding-bottom:8px;max-height:38vh;overflow:auto}.rslots .rper{margin:0 0 4px}.rslots b{font-weight:600;color:var(--muted);font-size:0.882353rem}
+.rfixb{display:flex;gap:8px}.rfixb .btn{min-height:50px;padding-inline:12px;line-height:1.15;font-size:0.882353rem}.rfixb .primary{flex:1;min-width:0}
+.rstar{appearance:none;border:0;flex:none;width:50px;height:50px;border-radius:var(--r-md);background:var(--raise);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.rstar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}.rstar[aria-pressed="true"]{color:var(--accent)}.rstar[aria-pressed="true"] svg{fill:currentColor}
 @media (max-width:340px){.rgrid{gap:8px}.rtx{padding-inline:10px}}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #sheetTitle:focus{outline:none}
@@ -1856,7 +1901,7 @@ document.addEventListener("change",e=>{if(e.target&&e.target.id==="lbSort"){LB.s
 // фото не загрузилось (первый запуск без связи) — остаётся рисунок
 document.addEventListener("error",e=>{const t=e.target; if(t&&t.nodeName==="IMG"&&t.closest(".rph")) t.remove()},true);
 /* Фото каталога для работы без интернета: докачиваются в отдельный кэш (его же читает sw.js), при смене версии не перекачиваются */
-const IMG_CACHE="racion-img-v1";
+const IMG_CACHE="racion-img-v2";
 async function photoWarm(){try{const L=window.LIBRARY; if(!L||!("caches" in window)||!("serviceWorker" in navigator)||navigator.onLine===false||(navigator.connection&&navigator.connection.saveData)) return;
   const want=[...new Set(Object.values(L.PHOTOS).map(p=>new URL(p.f,location.href).href))], c=await caches.open(IMG_CACHE), have=new Set((await c.keys()).map(q=>q.url));
   for(const u of have) if(!want.includes(u)) await c.delete(u);
@@ -1871,36 +1916,92 @@ function prepCan(d,n,home){n=n||1; const homeOf=home||homeG; const ess=d.items.f
   const skip=d.items.filter(([cid,g])=>num(g)>8&&!isEss(cid,g,d.items)&&homeOf(cid)<num(g)*n*0.5).map(([cid])=>cid);
   return {can:Math.max(0,can),miss,skip}}
 let prepN=3;
-// верх страницы рецепта: фото с автором и лицензией. Снимки чужие, поэтому подпись честная: «Похожее блюдо»
 const licUrl=l=>{const m=/^CC (BY(?:-SA)?) ([\d.]+)/.exec(l); return m?`https://creativecommons.org/licenses/${m[1].toLowerCase()}/${m[2]}/`:/^CC0/.test(l)?"https://creativecommons.org/publicdomain/zero/1.0/":"https://creativecommons.org/publicdomain/mark/1.0/"};
-function recHead(d){const ph=photoOf(d.id);
-  return ph?`<figure class="rhero">${phHtml(ph,"",false)}<figcaption>Похожее блюдо. Фото: <a href="${esc(ph.src)}" target="_blank" rel="noopener noreferrer">${ph.title?"«"+esc(ph.title)+"»":"на Flickr"}</a>, автор ${esc(ph.by)}, <a href="${esc(licUrl(ph.lic))}" target="_blank" rel="noopener noreferrer">${esc(ph.lic)}</a>, обрезано</figcaption></figure>`:""}
-function recSteps(d){const st=cookInfo({recipe:d.id,name:d.name}).steps||[]; return st.length?`<div class="grp">Приготовление</div><ol class="steps">${st.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:""}
-function sheetPrep(d){const m=recMac(d), L=d.prep?d.prep.lbl:null, n=prepN, pc=prepCan(d,n), fav=(S.favRec||[]).includes(d.id);
-  const dv=(a,b)=>{const x=Math.round(a-b); return x===0?"":` <small class="${Math.abs(x)>Math.max(5,b*0.15)?"warn":""}">${x>0?"+":""}${x}</small>`};
-  const slots=S.slots.map((sl,si)=>dishFits(d,sl.key)?`<button class="btn block" data-act="db_put" data-id="${esc(d.id)}" data-s="${si}">${esc(sl.name)} · ${r(recMac(recFit(d,si,selDay))[0])} ккал</button>`:"").join("");
-  openSheet(esc(d.name),recHead(d)+(!L?`<div class="chips">${macChips(m)}</div><div class="note">${[DMEAL[d.m],d.t+" мин, "+timeTxt(d.t),"на одну базовую порцию"].filter(Boolean).join(" · ")}${d.prep&&d.prep.portion?`, готовая ≈ ${r(d.prep.portion)} г`:""}</div>`+sheetPrepBody(d,m,n,pc,fav,slots):`<div class="note">${esc(d.prep.orig)} · порция ${d.prep.portion} г готового блюда</div>
-    <div class="lblcmp"><div><span class="eyebrow">По этикетке</span><b class="num">${L[0]} ккал</b><span class="num">Б ${L[1]} · Ж ${L[2]} · У ${L[3]}</span></div>
-      <div><span class="eyebrow">Наш рецепт</span><b class="num">${r(m[0])} ккал${dv(m[0],L[0])}</b><span class="num">Б ${r(m[1])}${dv(m[1],L[1])} · Ж ${r(m[2])}${dv(m[2],L[2])} · У ${r(m[3])}${dv(m[3],L[3])}</span></div></div>
-    ${d.prep.portion?`<div class="note">Одна порция, готовая ≈ ${r(d.prep.portion)} г</div>`:""}
-    `+sheetPrepBody(d,m,n,pc,fav,slots)+`
-    <a class="lnk" href="${esc(d.prep.url)}" target="_blank" rel="noopener noreferrer">Посмотреть оригинал на prepmymeal.com</a>`))}
-function sheetPrepBody(d,m,n,pc,fav,slots){return `
-    <div class="grid2"><button class="btn" data-act="cook_db" data-id="${esc(d.id)}">Как готовить</button><button class="btn" data-act="prep_fav" data-id="${esc(d.id)}">${fav?"★ В избранном":"☆ В избранное"}</button></div>
-    ${d.own?`<button class="btn block" data-act="dedit" data-id="${esc(d.dish)}">Изменить блюдо</button>`:(()=>{const vs=RCP.versionsOf(S,d.id); return `<button class="btn block" data-act="rc_ver" data-id="${esc(d.id)}">${vs.length?`Открыть мою версию «${esc(vs[vs.length-1].name)}»`:"Сделать свою версию"}</button>`})()}
-    <div class="grp">Приготовить впрок</div>
-    <div class="seg">${[1,2,3,4,5].map(k=>`<button data-act="prep_n" data-id="${esc(d.id)}" data-v="${k}" aria-pressed="${n===k}">${k} ${plural(k,["порция","порции","порций"])}</button>`).join("")}</div>
-    <div class="list">${d.items.map(([cid,g])=>{const p=srcOf(cid), need=num(g)*n, have=homeOf(cid), ess=isEss(cid,g,d.items), sk=pc.skip.includes(cid), short=ess&&have<need-0.5;
+/* ---------- Страница рецепта ---------- */
+/* Отметки «подготовлено» и «сделано» — черновик готовки на этом устройстве, не данные пользователя: свой ключ, в копию и облако не идут.
+   Живут 18 часов, сбрасываются после «Приготовил» и если рецепт изменился. {"аккаунт|рецепт":{t,sig,n,i:[строки состава],s:[шаги]}} */
+const RP_KEY="ration_cook", RP_TTL=18*36e5;
+let rpAll=(()=>{try{const o=JSON.parse(localStorage.getItem(RP_KEY)||"{}"); return o&&typeof o==="object"&&!Array.isArray(o)?o:{}}catch(e){return {}}})();
+const rpKey=d=>ROOT.active+"|"+d.id, rpStepsOf=d=>d.own?String((S.dishes.find(x=>x.id===d.dish)||{}).steps||"").split("\n").map(x=>x.trim()).filter(Boolean):cookInfo({recipe:d.id,name:d.name}).steps;
+const rpSig=d=>{const t=JSON.stringify([d.items,rpStepsOf(d)]); let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return h};
+function rpGet(d){const x=rpAll[rpKey(d)]; return x&&x.sig===rpSig(d)&&Date.now()-num(x.t)<RP_TTL&&Array.isArray(x.i)&&Array.isArray(x.s)?x:{sig:rpSig(d),n:prepN,i:[],s:[]}}
+function rpPut(d,x){const k=rpKey(d); x.t=Date.now(); Object.keys(rpAll).forEach(q=>{if(Date.now()-num(rpAll[q]&&rpAll[q].t)>=RP_TTL) delete rpAll[q]});
+  if(x.i.length||x.s.length) rpAll[k]=x; else delete rpAll[k]; try{localStorage.setItem(RP_KEY,JSON.stringify(rpAll))}catch(e){}}
+// отмеченные строки состава относятся к своему числу порций: граммы другие — отметка уже неверна
+const rpIng=(d,x)=>x.n===prepN?x.i:[];
+const portW=n=>plural(n,["порция","порции","порций"]), portV=n=>plural(n,["порцию","порции","порций"]);
+// граммы — главным, ложки и штуки — подсказкой
+function rpAmt(p,g){const t=String(Math.round(num(g)*10)/10).replace(".",","), u=p&&unitSpec(p), a=p?amt(p,g):null; return `<span class="amt num">${t} ${u&&u.ml?"мл":"г"}${a&&a.sub?`<small>${esc(a.main)}</small>`:""}</span>`}
+const CHK='<i class="rchk" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i>';
+function rpSteps(d,st){const x=rpGet(d), cur=st.findIndex((_,i)=>!x.s.includes(i));
+  return `<ol class="steps rsteps" data-rp="${esc(d.id)}">${st.map((t,i)=>`<li><button class="rstep${i===cur?" cur":""}" role="checkbox" aria-checked="${x.s.includes(i)}" data-act="rp_s" data-id="${esc(d.id)}" data-i="${i}"><i class="rnum num" aria-hidden="true"><b>${i+1}</b><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i><span>${esc(t)}</span></button></li>`).join("")}</ol>`}
+const rpLeft=(d,x,st)=>{const n=x.s.filter(i=>i<st.length).length; return n?`${n} из ${st.length}`:""};
+function rpHero(d){const ph=photoOf(d.id);
+  return `<div class="rbar"><b class="rbt" aria-hidden="true">${esc(d.name)}</b><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>${ph?`<figure class="rhero">${phHtml(ph,"",false)}<button class="rcr" data-act="rp_credit">Похожее блюдо · фото: ${esc(ph.by)}</button></figure>`:`<div class="rhero none" aria-hidden="true">${phHtml(null,"",false)}</div>`}`}
+function rpCredit(d){const ph=photoOf(d.id);
+  return ph?`<p class="rcredit" id="rpCredit" tabindex="-1">На фото похожее блюдо: <a href="${esc(ph.src)}" target="_blank" rel="noopener noreferrer">${ph.title?"«"+esc(ph.title)+"»":"снимок на Flickr"}</a>, автор ${esc(ph.by)}, <a href="${esc(licUrl(ph.lic))}" target="_blank" rel="noopener noreferrer">${esc(ph.lic)}</a>, обрезано</p>`:""}
+// состав на выбранное число порций: обновляется отдельно, чтобы страница не мигала
+function rpIngHtml(d){const n=prepN, pc=prepCan(d,n), on=rpIng(d,rpGet(d)), name=cid=>ruOf(srcOf(cid)).split(" (")[0].toLowerCase(), spice=(d.prep&&d.prep.spices&&d.prep.spices.length?d.prep.spices:d.extra)||[];
+  return `<div class="rpl">${d.items.map(([cid,g],i)=>{const p=srcOf(cid), need=num(g)*n, have=homeOf(cid), sk=pc.skip.includes(cid), short=isEss(cid,g,d.items)&&have<need-0.5;
       const sub=have>0?stockSub(cid,need):null, sp=sub&&P(sub), alt=sp&&(sp.catId||sp.id)!==cid&&grpKey(sub)===grpKey(cid)?ruOf(sp).split(" (")[0]:"";
-      const note=short?`<span class="h warn">дома ${have>0?r(have)+" г":"нет"}</span>`:sk?`<span class="h">нет дома — можно без</span>`:num(g)>8&&have>0?`<span class="h">${alt?"возьмём: "+esc(alt):"есть дома"}</span>`:"";
-      return `<div class="row${sk?" off":""}" style="cursor:default"><span class="w"><span class="n">${p?nameHtml(p):esc(cid)}</span>${note}</span><span class="r num">${p?amtHtml(p,need):r(need)+" г"}</span></div>`}).join("")}</div>
-    ${pc.skip.length&&!pc.miss.length?(()=>{const mm=recMac({items:d.items.filter(([cid])=>!pc.skip.includes(cid))}); return `<div class="note">Без ${esc(pc.skip.map(cid=>ruOf(srcOf(cid)).split(" (")[0].toLowerCase()).join(", "))}: порция ${r(mm[0])} ккал · Б ${r(mm[1])} · Ж ${r(mm[2])} · У ${r(mm[3])}.</div>`})():""}
-    ${d.prep&&d.prep.spices.length?`<div class="note">Специи по вкусу: ${esc(d.prep.spices.join(", "))}.</div>`:""}${d.tip?`<div class="note tip">${esc(d.tip)}</div>`:""}
-    ${recSteps(d)}
-    ${pc.miss.length?`<div class="hint warn">Для ${n} ${plural(n,["порции","порций","порций"])} не хватает: ${esc(pc.miss.map(([cid,x])=>ruOf(srcOf(cid)).split(" (")[0].toLowerCase()+" "+r(x)+" г").join(", "))}.</div>
-      <button class="btn block" data-act="prep_shop" data-id="${esc(d.id)}">Добавить недостающее в покупки</button>`:`<div class="hint">${pc.skip.length?"Можно готовить":"Всё есть дома"} на ${n} ${plural(n,["порцию","порции","порций"])}${pc.skip.length?", без того, чего нет":""}.</div>`}
-    <button class="btn primary block" data-act="prep_cooked" data-id="${esc(d.id)}">Приготовил ${n} ${plural(n,["порцию","порции","порций"])} — в холодильник</button>
-    ${slots?`<div class="grp">Поставить в рацион: ${WDF[selDay]}</div>${slots}<div class="note">Граммы подгоняются под то, что осталось в этом дне.</div>`:""}`}
+      const note=short?`<span class="h warn">дома ${have>0?r(have)+" г":"нет"}</span>`:sk?`<span class="h">нет дома, можно без</span>`:num(g)>8&&have>0?`<span class="h">${alt?"возьмём: "+esc(alt):"есть дома"}</span>`:"";
+      return `<button class="ringr" role="checkbox" aria-checked="${on.includes(i)}" data-act="rp_i" data-id="${esc(d.id)}" data-i="${i}">${CHK}<span class="w"><span class="n">${p?nameHtml(p):esc(cid)}</span>${note}</span>${rpAmt(p,need)}</button>`}).join("")}</div>
+    ${spice.length?`<div class="note">По вкусу: ${esc(spice.join(", "))}.</div>`:""}
+    ${pc.miss.length?`<div class="rmiss"><span>Не хватает: ${esc(pc.miss.map(([cid,x])=>name(cid)+" "+r(x)+" г").join(", "))}</span><button class="btn small" data-act="prep_shop" data-id="${esc(d.id)}">В покупки</button></div>`
+      :pc.skip.length?(()=>{const mm=recMac({items:d.items.filter(([cid])=>!pc.skip.includes(cid))}); return `<div class="note">Без ${esc(pc.skip.map(name).join(", "))}: порция ${r(mm[0])} ккал · Б ${r(mm[1])} · Ж ${r(mm[2])} · У ${r(mm[3])}.</div>`})():""}`}
+const rpCookT=n=>`Приготовил ${n} ${portV(n)}`;
+function sheetPrep(d){const m=recMac(d), L=d.prep?d.prep.lbl:null, n=prepN, fav=(S.favRec||[]).includes(d.id), st=rpStepsOf(d), x=rpGet(d), c=catOfRec(d.id);
+  const dv=(a,b)=>{const x=Math.round(a-b); return x===0?"":` <small class="${Math.abs(x)>Math.max(5,b*0.15)?"warn":""}">${x>0?"+":""}${x}</small>`};
+  const slots=S.slots.map((sl,si)=>dishFits(d,sl.key)?`<button class="rmore" data-act="db_put" data-id="${esc(d.id)}" data-s="${si}"><span>${esc(sl.name)}</span><b class="num">${r(recMac(recFit(d,si,selDay))[0])} ккал</b></button>`:"").join("");
+  const meta=[d.own?"Моё блюдо":c&&(LIBRARY.CATS.find(q=>q[0]===c)||[])[1],num(d.t)?d.t+" мин":"",DMEAL[d.m]].filter(Boolean), vs=d.own?[]:RCP.versionsOf(S,d.id), w=d.prep&&num(d.prep.portion);
+  const more=(act,t,id)=>`<button class="rmore" data-act="${act}" data-id="${esc(id||d.id)}"><span>${t}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
+  openSheet(esc(d.name),`<div class="rmeta">${meta.map(t=>`<span>${esc(t)}</span>`).join("")}</div>
+    <div class="rkbju" role="group" aria-label="КБЖУ на порцию">${[["ккал",m[0]],["белки, г",m[1]],["жиры, г",m[2]],["углев., г",m[3]]].map(([l,v],i)=>`<div${i===1?' class="p"':""}><b class="num">${r(v)}</b><span>${l}</span></div>`).join("")}</div>
+    <div class="rper">На одну порцию${w?`, готовая ≈ ${r(w)} г`:""}</div>
+    ${L?`<details class="rlbl"><summary>Сравнить с этикеткой PrepMyMeal</summary><div class="lblcmp"><div><span class="eyebrow">По этикетке</span><b class="num">${L[0]} ккал</b><span class="num">Б ${L[1]} · Ж ${L[2]} · У ${L[3]}</span></div>
+      <div><span class="eyebrow">Наш рецепт</span><b class="num">${r(m[0])} ккал${dv(m[0],L[0])}</b><span class="num">Б ${r(m[1])}${dv(m[1],L[1])} · Ж ${r(m[2])}${dv(m[2],L[2])} · У ${r(m[3])}${dv(m[3],L[3])}</span></div></div>
+      <a class="lnk" href="${esc(d.prep.url)}" target="_blank" rel="noopener noreferrer">${esc(d.prep.orig)} на prepmymeal.com</a></details>`:""}
+    <div class="rsec"><h3>Ингредиенты</h3><div class="rstp" role="group" aria-label="Порций"><button data-act="prep_n" data-d="-1" data-id="${esc(d.id)}" data-v="${n-1}" aria-label="Меньше порций"${n<=1?" disabled":""}>−</button><span aria-live="polite" id="rpN"><b class="num">${n}</b> ${portW(n)}</span><button data-act="prep_n" data-d="1" data-id="${esc(d.id)}" data-v="${n+1}" aria-label="Больше порций"${n>=RP_MAX?" disabled":""}>+</button></div></div>
+    <div id="rpIng">${rpIngHtml(d)}</div>
+    <div class="rsec"><h3>Приготовление</h3><span class="rleft num" id="rpLeft" aria-live="polite">${rpLeft(d,x,st)}</span></div>
+    ${st.length?rpSteps(d,st):`<div class="note">Шагов пока нет.${d.own?" Впишите их кнопкой «Изменить блюдо».":""}</div>`}
+    ${d.tip?`<div class="note">${esc(d.tip)}</div>`:""}
+    <div class="rmores">${more("rp_ses","Добавить в план готовки")}${more("cook_db","Порция под мой день")}${d.own?more("dedit","Изменить блюдо",d.dish):more("rc_ver",vs.length?`Открыть мою версию «${esc(vs[vs.length-1].name)}»`:"Сделать свою версию")}<button class="rmore" id="rpReset" data-act="rp_reset" data-id="${esc(d.id)}"${x.s.length||rpIng(d,x).length?"":" hidden"}><span>Сбросить отметки</span></button></div>
+    ${rpCredit(d)}
+    <div class="rfix">${slots?`<div class="rslots" id="rpSlots" hidden><div class="rper">${WDF[selDay]}: граммы подгоняются под остаток дня</div>${slots}</div>`:""}
+      <div class="rfixb"><button class="rstar" data-act="prep_fav" data-id="${esc(d.id)}" aria-pressed="${fav}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.3l-4.8 2.6 1-5.4-4-3.8L9.6 9z"/></svg><span class="vh">${fav?"В избранном":"В избранное"}</span></button>
+        ${slots?`<button class="btn" data-act="rp_slots" aria-expanded="false" aria-controls="rpSlots">В рацион</button>`:""}<button class="btn primary" id="rpCook" data-act="prep_cooked" data-id="${esc(d.id)}">${rpCookT(n)}</button></div></div>`,"rp",rpHero(d));
+  document.getElementById("sheetBody").dataset.rp=d.id}
+const RP_MAX=12;
+const rpOpen=id=>{const w=document.getElementById("sheet"), b=document.getElementById("sheetBody"); return !w.hidden&&b.classList.contains("rp")&&b.dataset.rp===id};
+// отметки и счётчик — по месту, без перерисовки
+function rpPaint(d){const x=rpGet(d), st=rpStepsOf(d), on=rpIng(d,x), cur=st.findIndex((_,i)=>!x.s.includes(i)), B=document.getElementById("sheetBody");
+  B.querySelectorAll("[data-act=rp_i]").forEach(b=>b.setAttribute("aria-checked",String(on.includes(+b.dataset.i))));
+  B.querySelectorAll("[data-act=rp_s]").forEach(b=>{b.setAttribute("aria-checked",String(x.s.includes(+b.dataset.i))); b.classList.toggle("cur",+b.dataset.i===cur)});
+  const l=document.getElementById("rpLeft"), q=document.getElementById("rpReset"); if(l) l.textContent=rpLeft(d,x,st); if(q) q.hidden=!(x.s.length||on.length)}
+function rpPortions(d){const n=prepN; if(!rpOpen(d.id)){sheetPrep(d); return}
+  document.getElementById("rpN").innerHTML=`<b class="num">${n}</b> ${portW(n)}`; document.getElementById("rpIng").innerHTML=rpIngHtml(d); document.getElementById("rpCook").textContent=rpCookT(n);
+  document.querySelectorAll("#sheetBody .rstp button").forEach(b=>{const v=n+num(b.dataset.d); b.dataset.v=v; b.disabled=v<1||v>RP_MAX}); rpPaint(d)}
+// в ближайшую несделанную готовку; нет такой — новая на завтра, как «Новая готовка»
+function rpToSes(d){const p=PRP(), t=isoToday(); p.ses=p.ses.filter(x=>(x.dishes||[]).length);
+  let s=p.ses.filter(x=>x.date>=t&&x.dishes.some(y=>!y.done)).sort((a,b)=>a.date<b.date?-1:1)[0]; if(!s){s={id:uid("s"),date:isoAdd(t,1),at:Date.now(),dishes:[]}; p.ses.push(s)}
+  const ex=s.dishes.find(y=>!y.done&&y.dish===d.id); if(ex) ex.n=prepN; else sesAdd(s,d); commit(); sheetSes(s.id)}
+function sesAdd(s,d){const it=sesDishOf(d,prepN); it.items.forEach(z=>{if(!z[1]) z[1]=ensureProd(z[0])}); s.dishes.push(it)}
+function rpAct(a,b){const id=b.dataset.id, d=id?dishById(id):null;
+  if(a==="rp_credit"){const c=document.getElementById("rpCredit"); if(c){c.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); c.focus({preventScroll:true})} return}
+  if(a==="rp_slots"){const s=document.getElementById("rpSlots"); s.hidden=!s.hidden; b.setAttribute("aria-expanded",String(!s.hidden)); return}
+  if(!d) return;
+  if(a==="rp_ses"){rpToSes(d); return}
+  const x=Object.assign({},rpGet(d)), i=+b.dataset.i, sw=L=>L.includes(i)?L.filter(q=>q!==i):L.concat(i);
+  if(a==="rp_reset"){x.i=[]; x.s=[]} else if(a==="rp_i"){x.i=sw(rpIng(d,x)); x.n=prepN} else if(a==="rp_s") x.s=sw(x.s);
+  rpPut(d,x); rpPaint(d)}
+// когда название ушло вверх, оно остаётся строкой рядом с крестиком
+document.getElementById("sheetBody").addEventListener("scroll",e=>{const b=e.currentTarget, r=b.querySelector(".rbar"); if(r) r.classList.toggle("on",b.querySelector(".shead").getBoundingClientRect().bottom-b.getBoundingClientRect().top<56)},{passive:true});
+// страницу рецепта можно закрыть, потянув её вниз от самого верха: до крестика одной рукой далеко
+(()=>{let y0=null,x0=0,y=0,x=0; const B=()=>document.getElementById("sheetBody");
+  document.addEventListener("touchstart",e=>{const b=B(); y0=e.touches.length===1&&b.classList.contains("rp")&&b.contains(e.target)&&b.scrollTop<=0?e.touches[0].clientY:null; if(y0!=null){y=y0; x=x0=e.touches[0].clientX}},{passive:true});
+  document.addEventListener("touchmove",e=>{if(y0!=null){if(e.touches.length>1){y0=null; return} y=e.touches[0].clientY; x=e.touches[0].clientX}},{passive:true});
+  document.addEventListener("touchend",()=>{if(y0!=null&&y-y0>110&&Math.abs(x-x0)<70&&B().classList.contains("rp")&&B().scrollTop<=0) closeSheet(); y0=null},{passive:true})})();
 function sheetDbDish(id){const d=dishById(id); if(d) sheetPrep(d)}
 /* ---------- Меню на день ---------- */
 const isoOfDay=d=>isoAdd(isoToday(),(d-todayIdx+7)%7);   // ближайшая дата этого дня недели
@@ -1986,7 +2087,7 @@ function cookInfo(v){
   return {rec,own,steps:steps||[],t:rec?rec.t:0}}
 function sheetCook(title,items,info,note){
   const ing=items.map(([pid,g])=>{const p=P(pid)||srcOf(pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?nameHtml(p):"?"}</span></span><span class="r num">${p?amtHtml(p,g):r(g)+" г"}</span></div>`}).join("");
-  const st=info.steps.length?`<ol class="steps">${info.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`
+  const rd=info.rec?dishById(info.rec.id):info.own?dishById("my:"+info.own.id):null, st=info.steps.length?(rd&&rpStepsOf(rd).length===info.steps.length?rpSteps(rd,info.steps):`<ol class="steps">${info.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`)
     :`<div class="note">${info.own?"Шагов для этого блюда пока нет. Впишите их в редакторе блюда: «Питание → Блюда», ваше блюдо.":"Для этого блюда шагов нет: это ваш собственный вариант. Можно сохранить его как своё блюдо и вписать шаги."}</div>`;
   openSheet("Как готовить",`<div class="nm-t">${esc(title)}</div>
     ${info.t?`<div class="note">${info.t} мин, ${timeTxt(info.t)}${info.rec&&info.rec.bulk?` · готовится впрок на ${info.rec.bulk} дн., остатки хранятся в холодильнике`:""}</div>`:""}
@@ -2335,9 +2436,11 @@ function bkOneAcc(r){const a=r.accounts?Object.values(r.accounts)[0]:{name:"",st
 function bkRemapPhotos(state,ph){const map={}, out={}; ((state.body||{}).entries||[]).forEach(e=>Object.keys(e.photos||{}).forEach(k=>{const old=e.photos[k], nw=map[old]||(map[old]=uid("ph")); e.photos[k]=nw; if(ph&&ph[old]) out[nw]=ph[old]})); return out}
 
 /* ---------- Нижние шторки ---------- */
-function openSheet(title,body){
+// cls и top — для страниц со своей шапкой (рецепт): класс шторки и то, что стоит вместо полоски и крестика
+function openSheet(title,body,cls,top){
   if(qrInst||scanOn) stopScan();
-  document.getElementById("sheetBody").innerHTML=`<div class="grab" aria-hidden="true"></div><div class="shead"><h2 id="sheetTitle" tabindex="-1">${title}</h2><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>${body}`;
+  const sb=document.getElementById("sheetBody"); if(sb.classList.contains("rp")!==(cls==="rp")) sb.scrollTop=0; sb.className="sheet"+(cls?" "+cls:""); delete sb.dataset.rp;
+  sb.innerHTML=`${top||`<div class="grab" aria-hidden="true"></div>`}<div class="shead"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${top?"":`<button class="x" data-act="close" aria-label="Закрыть">✕</button>`}</div>${body}`;
   const w=document.getElementById("sheet"); if(w.hidden){const f=document.activeElement; openSheet.ret=f&&f!==document.body&&!w.contains(f)?f:null}
   clearTimeout(closeSheet.t); w.classList.remove("closing"); w.hidden=false; document.body.style.overflow="hidden";
   try{document.getElementById("sheetTitle").focus({preventScroll:true})}catch(e){}
@@ -4277,6 +4380,7 @@ function ckDone(){const c=ctx.ck; if(!c) return; let s=sesById(c.sid), d=sesDish
   Object.assign(bx,{id:rid,op,n0:f.n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(pr.w) bx.w=pr.w;
   d.done={op,rd:rid,at:isoToday(),n:f.n};
   const rule=PREP.keepFor([d.name].concat(src.map(([pid])=>ruOf(P(pid))))).days; if(keep!==rule) PRP().keep[d.dish]=keep; else delete PRP().keep[d.dish];
+  const rpd=dishById(d.dish); if(rpd){rpPut(rpd,{i:[],s:[]})} // приготовлено — отметки больше не нужны
   ctx={}; closeSheet(); commit(); sheetRd(rid)}
 // что взято не из запасов
 function rdExtTxt(b){const L=Array.isArray(b.src)?b.src.filter(x=>num(x[3])>0):[]; if(!L.length) return "";
@@ -4759,7 +4863,9 @@ document.addEventListener("click",e=>{
       else if(bad===iso) msg+=" · на этот день запасов не хватит";
       chMsg=msg; commit(); return}
     putRec(ctx.s,rec); closeSheet(); commit(); return}
-  if(a==="db_open"){sheetDbDish(b.dataset.id); const w=document.querySelector("#sheet .sheet"); if(w) w.scrollTop=0; return}
+  if(a.startsWith("rp_")){rpAct(a,b); return}
+  // начатую готовку открыть с тем же числом порций
+  if(a==="db_open"){const d=dishById(b.dataset.id), x=d&&rpGet(d); if(x&&x.i.length) prepN=x.n; sheetDbDish(b.dataset.id); const w=document.querySelector("#sheet .sheet"); if(w) w.scrollTop=0; return}
   // своя версия: новое своё блюдо со ссылкой на исходное; рецепт базы не меняется. Если версия уже есть — открыть её
   if(a==="rc_ver"){const rec=RCP.find(ALLDB,S,b.dataset.id); if(!rec||rec.src==="own") return; let ds=RCP.versionsOf(S,rec.id).slice(-1)[0];
     if(!ds){const M=window.MENU||{}, st=stepsOfDb(rec)||(M.STEPS_BY_NAME||{})[rec.name.toLowerCase()]||[];
@@ -4780,7 +4886,7 @@ document.addEventListener("click",e=>{
   if(a==="ses_open"){sheetSes(b.dataset.id); return}
   if(a==="ses_date"){const x=sesById(b.dataset.id); if(x) x.date=b.dataset.v; commit(); sheetSes(b.dataset.id); return}
   if(a==="ses_pick"){sheetSesPick(b.dataset.id); return}
-  if(a==="ses_add"){const x=sesById(b.dataset.id), d=dishById(b.dataset.d); if(x&&d){const it=sesDishOf(d,prepN); it.items.forEach(z=>{if(!z[1]) z[1]=ensureProd(z[0])}); x.dishes.push(it)} commit(); sheetSes(b.dataset.id); return}
+  if(a==="ses_add"){const x=sesById(b.dataset.id), d=dishById(b.dataset.d); if(x&&d) sesAdd(x,d); commit(); sheetSes(b.dataset.id); return}
   if(a==="ses_n"){const x=sesById(b.dataset.id), d=sesDish(x,b.dataset.k); if(d&&!d.done) d.n=Math.max(1,Math.min(12,num(d.n)+num(b.dataset.v))); commit(); sheetSes(b.dataset.id); return}
   if(a==="ses_rm"){const x=sesById(b.dataset.id); if(x) x.dishes=x.dishes.filter(d=>d.done||d.key!==b.dataset.k); commit(); sheetSes(b.dataset.id); return}
   if(a==="ses_del"){const p=PRP(), x=sesById(b.dataset.id); if(x){x.dishes=x.dishes.filter(d=>d.done); if(!x.dishes.length) p.ses=p.ses.filter(y=>y!==x)} closeSheet(); commit(); return}
@@ -4788,8 +4894,8 @@ document.addEventListener("click",e=>{
   if(a==="ck_ok"){ckDone(); return}
   if(a==="rd_day"){const x=rdById(b.dataset.id); if(x){x.exp=isoAdd(x.exp,1)} commit(); sheetRd(b.dataset.id); return}
   if(a==="rd_del"){ST().ready=RD().filter(x=>x.id!==b.dataset.id); closeSheet(); commit(); return}
-  if(a==="prep_n"){prepN=+b.dataset.v; sheetPrep(dishById(b.dataset.id)); return}
-  if(a==="prep_fav"){const id=b.dataset.id; S.favRec=(S.favRec||[]).includes(id)?S.favRec.filter(x=>x!==id):(S.favRec||[]).concat(id); commit(); sheetPrep(dishById(id)); return}
+  if(a==="prep_n"){const d=dishById(b.dataset.id); prepN=Math.max(1,Math.min(RP_MAX,Math.round(num(b.dataset.v))||1)); if(d) rpPortions(d); return}
+  if(a==="prep_fav"){const id=b.dataset.id; S.favRec=(S.favRec||[]).includes(id)?S.favRec.filter(x=>x!==id):(S.favRec||[]).concat(id); commit(); if(rpOpen(id)){const on=S.favRec.includes(id), f=document.querySelector("#sheetBody .rstar"); f.setAttribute("aria-pressed",String(on)); f.querySelector(".vh").textContent=on?"В избранном":"В избранное"} else sheetPrep(dishById(id)); return}
   if(a==="prep_shop"){const d=dishById(b.dataset.id); if(!d) return; const src=d.name+" ×"+prepN; prepCan(d,prepN).miss.forEach(([cid,x])=>shxPush(stockSub(cid)||ensureProd(cid),x,src)); closeSheet(); commit(); return}
   if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; ckOpen(uid("s"),sesDishOf(d,prepN),true); return}
   if(a==="rd_uncook"){const x=rdById(b.dataset.id); if(!x) return; const n=rdUncook(x); closeSheet(); commit(); return}
