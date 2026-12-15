@@ -2,6 +2,7 @@
 // числа приложения до и после, откат через копию на телефоне.
 import fs from 'node:fs'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
+const CUR = +fs.readFileSync(new URL('../../../index.html', import.meta.url), 'utf8').match(/const SCHEMA=(\d+)/)[1]; // текущая схема данных
 const { build, ID } = require('../../fixtures/legacy.js'), CAT = require('../../lib/catalog.js')();
 export default async a => {
   const SEED = JSON.parse(fs.readFileSync(process.env.SEED, 'utf8')), LEG = build(SEED, CAT), RAW = JSON.stringify(LEG);
@@ -14,8 +15,8 @@ export default async a => {
   // 1. Первый запуск на старых данных
   await a.go(); await a.ev(`localStorage.clear(); localStorage.setItem("ration_v2", ${JSON.stringify(RAW)})`); await a.go();
   a.ok(await a.ev('migFail.length===0'), 'миграция без ошибок: ' + await a.ev('JSON.stringify(migFail)'));
-  a.ok(await a.ev('Object.values(ROOT.accounts).every(x=>x.state.schema===2)'), 'оба аккаунта на схеме 2');
-  const snapKey = await a.ev('Object.keys(localStorage).find(k=>k.startsWith("ration_v2_before_schema2_"))');
+  a.ok(await a.ev('Object.values(ROOT.accounts).every(x=>x.state.schema==='+CUR+')'), 'оба аккаунта на текущей схеме');
+  const snapKey = await a.ev('Object.keys(localStorage).find(k=>k.startsWith("ration_v2_before_schema'+CUR+'_"))');
   a.ok(snapKey && await a.ev(`JSON.parse(localStorage.getItem(${JSON.stringify(snapKey)})).data===${JSON.stringify(RAW)}`), 'копия до обновления — байт в байт');
   const mig = await a.ev('JSON.stringify(S.prodMig)');
   a.ok(/"from":"pmigoat01","to":"c_oats"/.test(mig) && /"keep":"c_quark","drop":"pmigqk002"/.test(mig), 'переименование и автообъединение: ' + mig);
@@ -44,7 +45,7 @@ export default async a => {
   const oldFile = JSON.stringify({ app: 'moy-racion', v: 2, exportedAt: '2026-11-11T10:00:00Z', root: LEG });
   await a.ev(`localStorage.clear()`); await a.go();
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(oldFile)}); document.querySelector("#bkMsg [data-act=bkok]").click()})()`); await a.sleep(300);
-  a.ok(await a.ev('migFail.length===0&&Object.values(ROOT.accounts).every(x=>x.state.schema===2)'), 'старый файл v2 загружен и обновлён');
+  a.ok(await a.ev('migFail.length===0&&Object.values(ROOT.accounts).every(x=>x.state.schema==='+CUR+')'), 'старый файл v2 загружен и обновлён');
   // без отметок времени миграции (когда объединено) — остальное должно совпасть
   // то, что меняет миграция (меню на дни пересобирается при сохранении и зависит от даты — его не сравниваем;
   // продукты, которые подбор меню добавил сам, тоже); без отметок времени объединения
@@ -57,7 +58,7 @@ export default async a => {
   const oneOld = JSON.stringify({ app: 'moy-racion', v: 2, root: { v: 2, active: 'aold', accounts: { aold: LEG.accounts.aold } } });
   const others = await a.ev('JSON.stringify(ROOT.accounts)');
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(oneOld)}); document.querySelector("#bkMsg [data-act=bkok_add]").click()})()`); await a.sleep(300);
-  a.ok(await a.ev('Object.keys(ROOT.accounts).length===3&&S.schema===2&&P("c_oats").name==="Овсянка Kölln"&&migFail.length===0'), 'старый аккаунт добавлен и обновлён');
+  a.ok(await a.ev('Object.keys(ROOT.accounts).length===3&&S.schema==='+CUR+'&&P("c_oats").name==="Овсянка Kölln"&&migFail.length===0'), 'старый аккаунт добавлен и обновлён');
   a.ok(await a.ev(`JSON.stringify({aold:ROOT.accounts.aold,afrd:ROOT.accounts.afrd})`) === JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(others)).filter(([k]) => k !== '_'))), 'прежние аккаунты не изменились');
 
   // 4. Сбой проверки миграции: данные аккаунта остаются прежними
@@ -74,7 +75,7 @@ export default async a => {
   await a.ev('[...document.querySelectorAll("[data-act=snap_ask]")].find(b=>b.closest(".row,.cell,div").innerText.includes("до новой версии")).click()'); await a.sleep(100);
   await a.ev('document.querySelector("[data-act=snap_ok]").click()'); await a.sleep(300);
   a.ok(migrated === await a.ev(strip), 'после возврата данные как сразу после обновления (веса вернулись)');
-  a.ok(await a.ev(`(()=>{const k=Object.keys(localStorage).find(k=>k.startsWith("ration_v2_before_schema2_")); return JSON.parse(localStorage.getItem(k)).data===${JSON.stringify(RAW)}})()`), 'исходная копия по-прежнему на телефоне');
+  a.ok(await a.ev(`(()=>{const k=Object.keys(localStorage).find(k=>k.startsWith("ration_v2_before_schema${CUR}_")); return JSON.parse(localStorage.getItem(k)).data===${JSON.stringify(RAW)}})()`), 'исходная копия по-прежнему на телефоне');
 
   // 6. Экран «Возможные дубли»: сравнение, объединение, разделение, «это разные продукты», привязка к справочнику
   await a.ev(`localStorage.clear(); localStorage.setItem("ration_v2", ${JSON.stringify(RAW)})`); await a.go();

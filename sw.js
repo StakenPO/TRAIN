@@ -1,7 +1,7 @@
 // Работа без интернета. Страница берётся из сети, если она есть (так обновления видны сразу),
 // иначе из сохранённой копии. При обновлении файлов поменяйте номер версии.
-const CACHE="racion-v50";
-const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js","./menu.js","./products.js"];
+const CACHE="racion-v51";
+const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js","./menu.js","./products.js","./recipes.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"}))))); self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim()});
 function timeout(ms){return new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),ms))}
@@ -9,8 +9,8 @@ self.addEventListener("fetch",e=>{
   const req=e.request; if(req.method!=="GET") return;
   if(new URL(req.url).hostname.includes("openfoodfacts")) return; // база продуктов: всегда из сети
   const path=new URL(req.url).pathname, isPage=req.mode==="navigate"||/\/(index\.html)?$/.test(path);
-  // Страница, база блюд (menu.js) и продукты (products.js) — сначала из сети, чтобы новая страница не встретилась со старыми файлами
-  const jsNet=path.match(/\/(menu|products)\.js$/);
+  // Страница, база блюд (menu.js), продукты (products.js) и рецепты (recipes.js) — сначала из сети, чтобы новая страница не встретилась со старыми файлами
+  const jsNet=path.match(/\/(menu|products|recipes)\.js$/);
   if(isPage||jsNet){
     e.respondWith((async()=>{
       const c=await caches.open(CACHE), key=isPage?"./":"./"+jsNet[1]+".js";

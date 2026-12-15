@@ -19,6 +19,11 @@ export default async a => {
     out.dishesKcal=R(DISHDB.reduce((t,d)=>t+recMac(d)[0],0)); out.dishesN=DISHDB.length;
     out.calendar=Object.keys(S.dayLog||{}).sort().map(k=>k+":"+JSON.stringify(S.dayLog[k]));
     out.weights=S.weights.length+":"+R(S.weights.reduce((t,w)=>t+w.w,0));
+    // этап 2: КБЖУ каждого рецепта базы и своих блюд; подбор меню на неделю (алгоритм этапа 0A)
+    out.recipes=DISHDB.map(d=>d.id+":"+recMac(d).map(R).join("/"));
+    out.ownDishes=S.dishes.map(d=>d.id+":"+sumItems(d.items).map(R).join("/"));
+    out.menu=[0,1,2,3,4,5,6].map(d=>{let x=1000+d; const rnd=()=>{x=(x*1103515245+12345)%2147483648; return x/2147483648}; // свой генератор: подбор воспроизводим
+      const res=MENU.planDay(Object.assign(menuOpt(d,isoOfDay(d),{}),{rnd})); return res?res.meals.map(m=>m.key+"="+m.dish.id+":"+R(m.mac?m.mac[0]:0)).join(" "):"—"});
     // операции с запасами: покупка, списание, еда вне плана, отмена
     ST().items={}; ST().log=[];
     const ch=P("chicken")?"chicken":ensureProd("chicken"), ri=P("rice")?"rice":ensureProd("rice");

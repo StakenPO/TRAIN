@@ -1048,6 +1048,7 @@ img{max-width:100%}
 
 <script src="menu.js"></script>
 <script src="products.js"></script>
+<script src="recipes.js"></script>
 <script>
 /* ---------- Стартовый шаблон (ваш текущий план) ---------- */
 const DEFAULT = {
@@ -1260,14 +1261,17 @@ function fix(s){ // защитить от неполных или старых �
    state.schema — версия данных аккаунта. Миграция n→n+1 не меняет формат записей: прежняя версия приложения
    такие данные открывает (лишние поля она не замечает).
    Миграция идёт на копии; после неё проверяется, что ничего не потерялось. Не сошлось — данные остаются прежними. */
-const SCHEMA=2;
+const SCHEMA=3;
 const MIGS={
   // 0 → 1: данные до появления номера схемы. Всё нужное уже дописывает fix(), здесь только номер версии
   1:{up:s=>s},
   // 1 → 2: один продукт — один ID (products.js). Свой ID продукта справочника → ID справочника, полные дубли объединяются,
   // старые ID — в s.alias. Число продуктов и ключи запасов меняются, поэтому вместо общих счётчиков — свои проверки:
   // остатки, сроки и журнал по каждому продукту, КБЖУ каждого набора, битые ссылки, таблица старых ID, старые ID нигде не остались
-  2:{changes:["products","stock"],up:s=>catalogMig(s)}
+  2:{changes:["products","stock"],up:s=>catalogMig(s)},
+  // 2 → 3: единые рецепты (recipes.js). ID рецептов и состав не меняются; заводится s.recMeta для сведений о своих рецептах.
+  // Проверки: КБЖУ каждого рецепта, все ссылки на рецепты и все ингредиенты — как до миграции
+  3:{up:s=>recipeMig(s)}
 };
 function catalogMig(s){const s0=clone(s), rep=PRODUCTS.canonicalize(s,CATALOG);
   if(!rep.merged.length&&!rep.renamed.length) return s;
@@ -1283,6 +1287,13 @@ function catalogMig(s){const s0=clone(s), rep=PRODUCTS.canonicalize(s,CATALOG);
   // автообъединения можно разделить на экране «Возможные дубли», пока затронутые записи не менялись
   s.prodUndo=rep.merged.map(x=>Object.assign({auto:true},x.undo,{t})).slice(-PROD_UNDO_N); return s}
 const PROD_UNDO_N=10;
+function recipeMig(s){const s0=clone(s); if(!s.recMeta||typeof s.recMeta!=="object"||Array.isArray(s.recMeta)) s.recMeta={};
+  const prod=st=>id=>PRODUCTS.own(st,id)||PRODUCTS.ownOrCat(st,id)||CATALOG.find(c=>c.id===PRODUCTS.canon(st,id)), err=[];
+  if(JSON.stringify(RCP.facts(DISHDB,s0,prod(s0)))!==JSON.stringify(RCP.facts(DISHDB,s,prod(s)))) err.push("КБЖУ рецептов");
+  if(RCP.unresolved(DISHDB,s).length>RCP.unresolved(DISHDB,s0).length) err.push("ссылки на рецепты");
+  if(RCP.missingProducts(DISHDB,s,prod(s)).length>RCP.missingProducts(DISHDB,s0,prod(s0)).length) err.push("продукты в рецептах");
+  if(err.length) throw new Error("рецепты: "+err.join(", "));
+  return s}
 // Что не должно пропасть при миграции: число записей и остатки продуктов
 function stateFacts(s){const n=v=>Array.isArray(v)?v.length:v&&typeof v==="object"?Object.keys(v).length:0, st=(s.stock&&s.stock.items)||{};
   return {products:n(s.products),slots:n(s.slots),variants:(s.slots||[]).reduce((a,x)=>a+n(x&&x.variants),0),dishes:n(s.dishes),weights:n(s.weights),
@@ -1293,7 +1304,8 @@ function stateFacts(s){const n=v=>Array.isArray(v)?v.length:v&&typeof v==="objec
 function migState(s0){const from=+s0.schema||0; if(from>=SCHEMA) return s0;
   const before=stateFacts(s0); let x=clone(s0);
   for(let v=from+1;v<=SCHEMA;v++){const m=MIGS[v]; if(!m) throw new Error("нет миграции до версии "+v); x=m.up(x)||x; x.schema=v}
-  const after=stateFacts(x), keep=MIGS[SCHEMA].changes||[], lost=Object.keys(before).filter(k=>!keep.includes(k)&&before[k]!==after[k]);
+  const keep=[]; for(let v=from+1;v<=SCHEMA;v++) keep.push(...((MIGS[v]&&MIGS[v].changes)||[]));
+  const after=stateFacts(x), lost=Object.keys(before).filter(k=>!keep.includes(k)&&before[k]!==after[k]);
   if(lost.length) throw new Error("после миграции не сходится: "+lost.join(", "));
   return x}
 let migFail=[]; // аккаунты, которые не удалось обновить (данные у них прежние)
@@ -1695,13 +1707,15 @@ let prepN=3;
 function sheetPrep(d){const m=recMac(d), L=d.prep?d.prep.lbl:null, n=prepN, pc=prepCan(d,n), fav=(S.favRec||[]).includes(d.id);
   const dv=(a,b)=>{const x=Math.round(a-b); return x===0?"":` <small class="${Math.abs(x)>Math.max(5,b*0.15)?"warn":""}">${x>0?"+":""}${x}</small>`};
   const slots=S.slots.map((sl,si)=>dishFits(d,sl.key)?`<button class="btn block" data-act="db_put" data-id="${esc(d.id)}" data-s="${si}">${esc(sl.name)} · ${r(recMac(recFit(d,si,selDay))[0])} ккал</button>`:"").join("");
-  openSheet(esc(d.name),!L?`<div class="chips">${macChips(m)}</div><div class="note">${DMEAL[d.m]||""} · ${d.t} мин, ${timeTxt(d.t)} · на одну базовую порцию</div>`+sheetPrepBody(d,m,n,pc,fav,slots):`<div class="note">${esc(d.prep.orig)} · порция ${d.prep.portion} г готового блюда</div>
+  openSheet(esc(d.name),!L?`<div class="chips">${macChips(m)}</div><div class="note">${DMEAL[d.m]||""} · ${d.t} мин, ${timeTxt(d.t)} · на одну базовую порцию${d.prep&&d.prep.portion?`, готовая ≈ ${r(d.prep.portion)} г`:""}</div>`+sheetPrepBody(d,m,n,pc,fav,slots):`<div class="note">${esc(d.prep.orig)} · порция ${d.prep.portion} г готового блюда</div>
     <div class="lblcmp"><div><span class="eyebrow">По этикетке</span><b class="num">${L[0]} ккал</b><span class="num">Б ${L[1]} · Ж ${L[2]} · У ${L[3]}</span></div>
       <div><span class="eyebrow">Наш рецепт</span><b class="num">${r(m[0])} ккал${dv(m[0],L[0])}</b><span class="num">Б ${r(m[1])}${dv(m[1],L[1])} · Ж ${r(m[2])}${dv(m[2],L[2])} · У ${r(m[3])}${dv(m[3],L[3])}</span></div></div>
+    ${d.prep.portion?`<div class="note">Одна порция, готовая ≈ ${r(d.prep.portion)} г</div>`:""}
     `+sheetPrepBody(d,m,n,pc,fav,slots)+`
     <a class="lnk" href="${esc(d.prep.url)}" target="_blank" rel="noopener noreferrer">Посмотреть оригинал на prepmymeal.com</a>`)}
 function sheetPrepBody(d,m,n,pc,fav,slots){return `
     <div class="grid2"><button class="btn" data-act="cook_db" data-id="${esc(d.id)}">Как готовить</button><button class="btn" data-act="prep_fav" data-id="${esc(d.id)}">${fav?"★ В избранном":"☆ В избранное"}</button></div>
+    ${d.own?"":(()=>{const vs=RCP.versionsOf(S,d.id); return `<button class="btn block" data-act="rc_ver" data-id="${esc(d.id)}">${vs.length?`Открыть мою версию «${esc(vs[vs.length-1].name)}»`:"Сделать свою версию"}</button>`})()}
     <div class="grp">Приготовить впрок</div>
     <div class="seg">${[1,2,3,4,5].map(k=>`<button data-act="prep_n" data-id="${esc(d.id)}" data-v="${k}" aria-pressed="${n===k}">${k} ${plural(k,["порция","порции","порций"])}</button>`).join("")}</div>
     <div class="list">${d.items.map(([cid,g])=>{const p=srcOf(cid), need=num(g)*n, have=homeOf(cid), ess=isEss(cid,g,d.items), sk=pc.skip.includes(cid), short=ess&&have<need-0.5;
@@ -1838,6 +1852,8 @@ function saveDish(){
   if(!ds.items.length){if(msg) msg.textContent="Добавьте хотя бы один продукт."; return null}
   const data={id:ds.id,name:ds.name.trim(),items:ds.items.map(it=>({pid:it.pid,g:num(it.g)})).filter(it=>it.g>0),steps:String(ds.steps||"").trim(),m:ds.m||"any",t:num(ds.t)||20};
   const i=S.dishes.findIndex(x=>x.id===ds.id); if(i>=0) S.dishes[i]=data; else S.dishes.push(data);
+  // вес готовой порции — в s.recMeta (recipes.js)
+  if(ds.cookedG!==undefined){S.recMeta=S.recMeta||{}; const mt=S.recMeta[ds.id]=Object.assign({},S.recMeta[ds.id]); if(ds.cookedG) mt.cookedG=ds.cookedG; else delete mt.cookedG; if(!Object.keys(mt).length) delete S.recMeta[ds.id]}
   editDish.isNew=false; return ds.id;
 }
 function viewDishEdit(){
@@ -1848,6 +1864,8 @@ function viewDishEdit(){
     <div class="field"><label for="dName">Название</label><input id="dName" value="${esc(ds.name)}" placeholder="например, Картошка со скумбрией"></div>
     <div class="field"><label>Когда его есть</label><div class="seg" data-seg="dbmeal">${[["any","Любой"],["b","Завтрак"],["l","Обед/ужин"],["s","Перекус"]].map(([k,l])=>`<button data-act="dmeal" data-v="${k}" aria-pressed="${(ds.m||"any")===k}">${l}</button>`).join("")}</div></div>
     <div class="field"><label for="dTime">Готовить, минут</label><input id="dTime" type="number" inputmode="numeric" value="${esc(ds.t||20)}"></div>
+    ${(()=>{const mt=RCP.metaOf(S,ds.id), cg=ds.cookedG!==undefined?ds.cookedG:mt.cookedG, src=mt.base?RCP.find(DISHDB,S,mt.base):null;
+      return `${src?`<div class="note">Своя версия блюда «${esc(src.name)}» из базы. Оригинал в базе не меняется.</div>`:""}<div class="field"><label for="dCooked">Вес готовой порции, г</label><input id="dCooked" type="text" inputmode="decimal" autocomplete="off" value="${cg?esc(cg):""}" placeholder="необязательно"></div>`})()}
     <span class="flabel">Состав на одну порцию (сырой или сухой вес)</span>
     <div class="list">${ds.items.map((it,i)=>{const p=P(it.pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?esc(p.name):"Удалённый продукт"}</span><span class="h">${p?`${p.kcal} ккал · Б ${p.p} Ж ${p.f} У ${p.c} на 100 г`:""}</span></span><span class="ingr"><input class="dg" data-i="${i}" type="text" inputmode="decimal" autocomplete="off" value="${r(it.g)}" aria-label="Граммы"> г<button class="x" data-act="ddeli" data-i="${i}" aria-label="Убрать">✕</button></span></div>`}).join("")||`<div class="empty">Добавьте продукты</div>`}</div>
     <button class="btn block" data-act="daddi">+ Ингредиент</button>
@@ -4318,7 +4336,12 @@ document.addEventListener("click",e=>{
     let vi=s.variants.findIndex(v=>v.dish===id); if(vi<0){s.variants.push({name:ds.name,dish:id,items:f.items}); vi=s.variants.length-1} else {s.variants[vi].items=f.items; s.variants[vi].name=ds.name}
     S.schedule[d][s.key]=vi; editDish=null; selDay=d; tab="day"; commit(); window.scrollTo(0,0); return}
   if(a==="ddel"){document.getElementById("ddelc").innerHTML=`<div class="hint warn">Блюдо пропадёт из списка. В днях, где оно уже стоит, оно останется как вариант.</div><button class="btn danger block" data-act="ddelok">Да, удалить</button>`; return}
-  if(a==="ddelok"){S.dishes=S.dishes.filter(x=>x.id!==editDish.id); editDish=null; commit(); return}
+  if(a==="ddelok"){const id=editDish.id, rid=RCP.OWN+id; S.dishes=S.dishes.filter(x=>x.id!==id);
+    // ссылки на удалённое блюдо: избранное, «не нравится», сведения рецепта, связь вариантов рациона (сами варианты остаются)
+    S.favRec=(S.favRec||[]).filter(x=>x!==rid); S.dislike=(S.dislike||[]).filter(x=>x!==rid); if(S.recMeta) delete S.recMeta[id];
+    const unlink=sl=>(sl||[]).forEach(x=>x&&(x.variants||[]).forEach(v=>{if(v&&v.dish===id) delete v.dish}));
+    unlink(S.slots); Object.values(S.plans||{}).forEach(p=>p&&unlink(p.slots)); unlink(S.planUndo);
+    editDish=null; commit(); return}
   if(a==="choosed"){const ds=S.dishes.find(x=>x.id===b.dataset.id); if(!ds) return; const f=fitDish(ds.items,ctx.s,selDay,"side");
     const si=ctx.s; placeDish(ds,si,f.items,selDay,ctx.onlyDay===false); commit(); afterFix({si,pid:null},true); return}
   if(a==="balbtn"){ctx={onlyDay:true,lock:{slots:new Set(),item:null}}; sheetBalance(); return}
@@ -4382,6 +4405,12 @@ document.addEventListener("click",e=>{
       chMsg=msg; commit(); return}
     putRec(ctx.s,rec); closeSheet(); commit(); return}
   if(a==="db_open"){sheetDbDish(b.dataset.id); return}
+  // своя версия: новое своё блюдо со ссылкой на исходное; рецепт базы не меняется. Если версия уже есть — открыть её
+  if(a==="rc_ver"){const rec=RCP.find(DISHDB,S,b.dataset.id); if(!rec||rec.src==="own") return; let ds=RCP.versionsOf(S,rec.id).slice(-1)[0];
+    if(!ds){const M=window.MENU||{}, st=(M.STEPS||{})[rec.id]||(M.STEPS_BY_NAME||{})[rec.name.toLowerCase()]||[];
+      const v=RCP.makeVersion(rec,"d"+Date.now().toString(36),cid=>ownId(cid)||ensureProd(cid),st.join("\n"));
+      S.dishes.push(v.dish); S.recMeta=S.recMeta||{}; S.recMeta[v.dish.id]=v.meta; ds=v.dish; commit(false)}
+    closeSheet(); mode="food"; tab="dishes"; editDish=clone(ds); dfit={si:slotGuess(),mode:"side",d:null}; render(); window.scrollTo(0,0); return}
   if(a==="cook_db"){const d=dishById(b.dataset.id); if(!d) return; const si=S.slots.findIndex(sl=>dishFits(d,sl.key));
     const f=si>=0?recFit(d,si,selDay):{items:d.items}; sheetCook(d.name,f.items,cookInfo({recipe:d.id,name:d.name}),si>=0?"порция на "+S.slots[si].name.toLowerCase()+", "+WDF[selDay]:"базовая порция"); return}
   if(a==="cook_v"){const sl=S.slots[+b.dataset.s]; if(!sl) return; const v=mealFor(sl,+b.dataset.d); sheetCook(v.name,v.items.map(it=>[it.pid,it.g]),cookInfo(v),"ваша порция"); return}
@@ -4474,6 +4503,7 @@ document.addEventListener("input",e=>{
   if(t.id==="dName"){editDish.name=t.value; return}
   if(t.id==="dSteps"){editDish.steps=t.value; return}
   if(t.id==="dTime"){editDish.t=num(t.value); return}
+  if(t.id==="dCooked"){editDish.cookedG=num(t.value)>0?num(t.value):null; return}
   if(t.classList&&t.classList.contains("dg")){editDish.items[+t.dataset.i].g=num(t.value); dishCalcRefresh(); return}
   if(t.id==="dDay"){dfit.d=+t.value; dishCalcRefresh(); return}
   if(t.id==="daG"){ctx.pend.g=num(t.value); daRes.innerHTML=dayAddRes(); return}

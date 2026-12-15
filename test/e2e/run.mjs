@@ -5,20 +5,21 @@
 import { spawnSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..', '..');
 const ALL = ['compat','f2','fx','hist','empty','a11y','ob','wk','wk2','rc','rc4','rc5','fr','act','wks','pasta','fix','blank',
-  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49'];
+  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49','recipes','compat50'];
 const list = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const SEED = process.env.SEED || path.join(ROOT, 'test', 'fixtures', 'seed.json');
 let bad = 0; const t0 = Date.now();
-// Прежняя версия приложения для проверки совместимости: сборка из git (коммит этапа 0B, версия кэша v49)
-const OLD_REF = '774ef93';
-function oldBuild() { const dir = path.join(HERE, 'out', '_v49'); fs.mkdirSync(dir, { recursive: true });
-  for (const f of ['index.html', 'menu.js', 'sw.js', 'manifest.webmanifest', 'html5-qrcode.min.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
-    const g = spawnSync('git', ['show', OLD_REF + ':' + f], { cwd: ROOT, maxBuffer: 1 << 26 }); if (g.status !== 0) throw new Error('git show ' + f); fs.writeFileSync(path.join(dir, f), g.stdout) }
+// Прежние версии приложения для проверки совместимости: сборки из git
+// compat49 — коммит этапа 0B (кэш v49), compat50 — коммит этапа 1 (кэш v50)
+const OLD = { compat49: ['774ef93', '_v49'], compat50: ['9564b81', '_v50'] };
+function oldBuild([ref, name]) { const dir = path.join(HERE, 'out', name); fs.mkdirSync(dir, { recursive: true });
+  for (const f of ['index.html', 'menu.js', 'products.js', 'sw.js', 'manifest.webmanifest', 'html5-qrcode.min.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
+    const g = spawnSync('git', ['show', ref + ':' + f], { cwd: ROOT, maxBuffer: 1 << 26 });
+    if (g.status !== 0) { if (f === 'products.js') continue; throw new Error('git show ' + f) } fs.writeFileSync(path.join(dir, f), g.stdout) }
   return dir }
-const NEED_OLD = ['compat49'];
 for (const n of list) {
   const out = path.join(HERE, 'out', n);
-  const env = { ...process.env, SEED }; if (NEED_OLD.includes(n)) env.ALT_ROOT = oldBuild();
+  const env = { ...process.env, SEED }; if (OLD[n]) env.ALT_ROOT = oldBuild(OLD[n]);
   const r = spawnSync(process.execPath, [path.join(HERE, 'drv.mjs'), ROOT, out, path.join(HERE, 'scn', n + '.mjs')], { env, encoding: 'utf8', timeout: 240000 });
   const txt = (r.stdout || '') + (r.stderr || ''); fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'log.txt'), txt);
   const ok = r.status === 0;

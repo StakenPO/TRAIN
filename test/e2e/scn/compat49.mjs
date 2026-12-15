@@ -3,6 +3,7 @@
 // с хранением в localStorage, как два телефона с одним аккаунтом. Проверяются открытие, изменение, сохранение, копии и синхронизация.
 import fs from 'node:fs'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
+const CUR = +fs.readFileSync(new URL('../../../index.html', import.meta.url), 'utf8').match(/const SCHEMA=(\d+)/)[1]; // текущая схема данных
 const { build, ID } = require('../../fixtures/legacy.js'), CAT = require('../../lib/catalog.js')();
 const CLOUD = `(()=>{ if(!localStorage.getItem("mock_on")) return; const K="mock_cloud";
   window.claude={use:async n=>n==="db"?{doc:()=>({get:async()=>{const t=localStorage.getItem(K); return {exists:!!t,data:()=>JSON.parse(t)}},set:async v=>{localStorage.setItem(K,JSON.stringify(v))}})}:{id:async()=>"u-test"}}})()`;
@@ -24,7 +25,7 @@ export default async a => {
   a.ok(await ver() === 'v50', 'новая версия'); await health('после обновления');
   const mig = await a.ev('localStorage.getItem("ration_v2")');
   await a.go(OLD); a.ok(await ver() === 'v49', 'прежняя версия');
-  a.ok(await a.ev('S.schema===2&&!!S.alias&&S.products.some(p=>p.id==="c_oats")&&stG("c_oats")===430&&stG("c_quark")===750'), 'v49 открыла данные схемы 2: продукты и запасы на месте');
+  a.ok(await a.ev('S.schema==='+CUR+'&&!!S.alias&&S.products.some(p=>p.id==="c_oats")&&stG("c_oats")===430&&stG("c_quark")===750'), 'v49 открыла данные текущей схемы: продукты и запасы на месте');
   a.ok(await a.ev(`localStorage.getItem("ration_v2")===${JSON.stringify(mig)}`), 'v49 при открытии ничего не меняет в сохранённых данных');
   const r49 = await a.ev(`(()=>{const R=v=>Math.round(v*10)/10; return [0,1,2,3,4,5,6].map(d=>dayTotal(d).map(R))})()`);
   // действия в прежней версии: покупка, «Съел», еда вне плана, чек, новый продукт из справочника, правка продукта
@@ -35,10 +36,10 @@ export default async a => {
   await a.ev(`(()=>{const k=S.slots[0].key; if(!S.eaten.done.includes(k)) {S.eaten.done.push(k); stockEatSlot(k)} addExtra({name:"Кварк",pid:"c_quark",g:100,kcal:67,p:12,f:0.3,c:4}); commit(false)})()`);
   await a.sleep(300);
   const v49state = await a.ev('JSON.stringify(S)');
-  a.ok(await a.ev('S.schema===2&&!!S.alias&&Array.isArray(S.prodUndo)&&!!S.prodMig'), 'v49 сохранила служебные поля новой версии');
+  a.ok(await a.ev('S.schema==='+CUR+'&&!!S.alias&&Array.isArray(S.prodUndo)&&!!S.prodMig'), 'v49 сохранила служебные поля новой версии');
   a.ok(await a.ev(`ST().log.length>${logN}`), 'v49 пишет журнал');
   const exp49 = await a.ev('exportText()');
-  a.ok(JSON.parse(exp49).root.accounts.aold.state.schema === 2, 'копия из v49 со схемой 2');
+  a.ok(JSON.parse(exp49).root.accounts.aold.state.schema === CUR, 'копия из v49 с текущей схемой');
   // обратно в новую
   await a.go(NEW); await health('после правок в v49');
   a.ok(await a.ev(`JSON.stringify(S)===${JSON.stringify(v49state)}`), 'новая версия открыла правки v49 как есть');
@@ -54,18 +55,18 @@ export default async a => {
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(exp50)})})()`); await a.sleep(150);
   a.ok(/более новой версии/.test(await a.ev('document.getElementById("bkMsg").innerText')), 'v49 предупреждает о копии из новой версии');
   await a.ev('document.querySelector("#bkMsg [data-act=bkok]").click()'); await a.sleep(300);
-  a.ok(await a.ev('S.schema===2&&stG("c_oats")>0&&P("c_oats").kcal===375'), 'v49 загрузила копию новой версии');
+  a.ok(await a.ev('S.schema==='+CUR+'&&stG("c_oats")>0&&P("c_oats").kcal===375'), 'v49 загрузила копию новой версии');
   a.ok(JSON.stringify(r49) !== null, 'итоги дня в v49 считаются: ' + JSON.stringify(r49[0]));
 
   // 2. Синхронизация: два телефона, один на новой версии, другой на прежней
   await a.ev(`localStorage.clear(); localStorage.setItem("mock_on","1"); localStorage.setItem("ration_v2", ${JSON.stringify(RAW)})`);
   await a.go(NEW); await a.sleep(800);
   a.ok(await a.ev('syncState') === 'saved', 'новая версия подключилась к облаку');
-  a.ok(await a.ev('JSON.parse(localStorage.getItem("mock_cloud")).accounts.aold.state.schema') === 2, 'в облаке — данные схемы 2');
+  a.ok(await a.ev('JSON.parse(localStorage.getItem("mock_cloud")).accounts.aold.state.schema') === CUR, 'в облаке — данные текущей схемы');
   // телефон с прежней версией: пустой, берёт данные из облака, меняет и отправляет
   await a.ev('(()=>{const c=localStorage.getItem("mock_cloud"); localStorage.clear(); localStorage.setItem("mock_on","1"); localStorage.setItem("mock_cloud",c)})()');
   await a.go(OLD); await a.sleep(800);
-  a.ok(await a.ev('S.schema===2&&stG("c_oats")===430'), 'v49 получила данные из облака');
+  a.ok(await a.ev('S.schema==='+CUR+'&&stG("c_oats")===430'), 'v49 получила данные из облака');
   await a.ev('(()=>{stPut("c_oats",1000,"Покупка"); S.weights.push({date:"2026-12-15",w:84.2}); commit(false)})()'); await a.sleep(1200);
   a.ok(await a.ev('JSON.parse(localStorage.getItem("mock_cloud")).accounts.aold.state.stock.items.c_oats.g') === 1430, 'v49 отправила правки в облако');
   // новая версия со старой копией на телефоне получает свежие данные из облака
@@ -81,7 +82,7 @@ export default async a => {
   await a.go(NEW); await a.sleep(800);
   await health('облако со старой схемой');
   a.ok(await a.ev('stG("c_oats")===430&&stG("c_quark")===750&&!P("pmigqk002")?.id?.startsWith("p")'), 'данные из облака обновлены так же');
-  a.ok(await a.ev('Object.keys(localStorage).some(k=>k.startsWith("ration_v2_before_schema2_")&&JSON.parse(localStorage.getItem(k)).src==="cloud")'), 'перед обновлением данных из облака — копия на телефоне');
+  a.ok(await a.ev('Object.keys(localStorage).some(k=>k.startsWith("ration_v2_before_schema'+CUR+'_")&&JSON.parse(localStorage.getItem(k)).src==="cloud")'), 'перед обновлением данных из облака — копия на телефоне');
   await a.ev('commit(false)'); await a.sleep(1200);
-  a.ok(await a.ev('JSON.parse(localStorage.getItem("mock_cloud")).accounts.aold.state.schema') === 2, 'в облако ушли обновлённые данные');
+  a.ok(await a.ev('JSON.parse(localStorage.getItem("mock_cloud")).accounts.aold.state.schema') === CUR, 'в облако ушли обновлённые данные');
 };
