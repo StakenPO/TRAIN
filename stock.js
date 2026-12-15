@@ -54,6 +54,25 @@ function reserve(have,need){const res=Math.min(Math.max(0,num(have)),Math.max(0,
 // сумма движений журнала по продукту (для проверок)
 const logSum=(log,pid)=>r1((log||[]).filter(e=>e&&e.pid===pid).reduce((a,e)=>a+num(e.d),0));
 
-const STOCK={fefo,sync,init,put,take,takeLot,putBack,reconcile,check,reserve,logSum,live,EPS};
+/* ---------- Архив журнала: все записи навсегда, по месяцам ----------
+   Запись хранится компактно: [id,t,pid,d,why,k,lots,rev,x], x — прочие поля (op, rd). Объединение — по ID записи;
+   если запись с тем же ID разная (склейка «Правка»), остаётся более поздняя по времени. Архив никогда не уменьшается. */
+function strHash(t){let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return (h>>>0).toString(36)}
+// записи без ID (из прежних версий): постоянный ID по содержанию; одинаковые записи различаются номером
+function ensureIds(log){const seen={}; let ch=0; (log||[]).forEach(e=>{if(!e||e.id) return; const b="o"+strHash([e.t,e.pid,e.d,e.why].join("|")), n=seen[b]=(seen[b]||0)+1; e.id=n>1?b+"_"+n:b; ch++}); return ch}
+const monthOf=t=>{const d=new Date(num(t)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")};
+const BASE=["id","t","pid","d","why","k","lots","rev"];
+function pack(e){const x={}; Object.keys(e).forEach(k=>{if(!BASE.includes(k)) x[k]=e[k]}); return [e.id,num(e.t),e.pid,num(e.d),e.why||"",e.k||"",e.lots||0,e.rev||0].concat(Object.keys(x).length?[x]:[])}
+function unpack(a){const e={id:a[0],t:a[1],pid:a[2],d:a[3],why:a[4]}; if(a[5]) e.k=a[5]; if(a[6]) e.lots=a[6]; if(a[7]) e.rev=a[7]; if(a[8]) Object.assign(e,a[8]); return e}
+// объединить два списка записей одного месяца; возвращает новый список, отсортированный по времени
+function union(A,B){const m=new Map(); (A||[]).concat(B||[]).forEach(a=>{if(!Array.isArray(a)||!a[0]) return; const o=m.get(a[0]); if(!o||a[1]>o[1]||(a[1]===o[1]&&JSON.stringify(a)>JSON.stringify(o))) m.set(a[0],a)});
+  return [...m.values()].sort((x,y)=>x[1]-y[1]||(x[0]<y[0]?-1:x[0]>y[0]?1:0))}
+// положить записи журнала в архив аккаунта {месяц:[...]}; возвращает месяцы, в которых что-то изменилось
+function arcAdd(acc,log){const ch=new Set(), by={}; (log||[]).forEach(e=>{if(e&&e.id){const m=monthOf(e.t); (by[m]=by[m]||[]).push(pack(e))}});
+  Object.keys(by).forEach(m=>{const old=acc[m]||[], nu=union(old,by[m]); if(JSON.stringify(nu)!==JSON.stringify(old)){acc[m]=nu; ch.add(m)}}); return [...ch]}
+// все ли записи a есть в b (по ID и не старее)
+function covers(b,a){const m=new Map((b||[]).map(x=>[x[0],x])); return (a||[]).every(x=>{const y=m.get(x[0]); return y&&y[1]>=x[1]})}
+
+const STOCK={fefo,sync,init,put,take,takeLot,putBack,reconcile,check,reserve,logSum,live,EPS,ensureIds,monthOf,pack,unpack,union,arcAdd,covers,strHash};
 if(typeof module!=="undefined"&&module.exports) module.exports=STOCK; else root.STOCK=STOCK;
 })(typeof window!=="undefined"?window:globalThis);

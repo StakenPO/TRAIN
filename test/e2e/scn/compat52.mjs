@@ -2,11 +2,10 @@
 // Прежняя сборка — по адресу /alt/ (run.mjs достаёт её из git), данные браузера общие; облако — подмена claude.use("db").
 // Прежняя версия не знает партий: меняет только остаток и срок продукта и пишет журнал по-своему.
 // Новая версия должна сохранить её правки, свести партии с остатком и не потерять журнал.
-import fs from 'node:fs'; import { createRequire } from 'node:module';
+import fs from 'node:fs'; import { CLOUD } from '../mockcloud.mjs'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { build } = require('../../fixtures/legacy-recipes.js');
-const CLOUD = `(()=>{ if(!localStorage.getItem("mock_on")) return; const K="mock_cloud";
-  window.claude={use:async n=>n==="db"?{doc:()=>({get:async()=>{const t=localStorage.getItem(K); return {exists:!!t,data:()=>JSON.parse(t)}},set:async v=>{localStorage.setItem(K,JSON.stringify(v))}})}:{id:async()=>"u-test"}}})()`;
+// облако — общая подмена (документы по пути)
 export default async a => {
   if (!process.env.ALT_ROOT) throw new Error('нужна прежняя сборка: запускайте через run.mjs');
   await a.send('Page.enable'); await a.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOUD });

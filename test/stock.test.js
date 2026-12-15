@@ -64,4 +64,13 @@ const sum = it => Math.round(it.lots.reduce((a, l) => a + l.g, 0) * 10) / 10;
   PR.merge(s, 'pa', 'pb', [], { t: 1 }); const m = s.stock.items.pa; ok(!s.stock.items.pb, 'одна запись'); eq(m.lots.map(l => l.id).sort(), ['A1', 'B1'], 'обе партии'); eq([m.g, m.exp, m.added], [500, '2026-12-11', '2026-12-01'], 'остаток, срок, дата'); eq(ST.check(m), [], 'сходится');
   m.lots[0].g = 1; eq(a1.lots[0].g, 300, 'исходные записи не меняются (для отмены объединения)'); }
 
+// 9. Архив журнала: ID записям прежних версий, объединение без дублей, никогда не уменьшается
+{ const mk = () => [{ t: 1, pid: 'a', d: 5, why: 'Покупка' }, { t: 1, pid: 'a', d: 5, why: 'Покупка' }, { t: 2, pid: 'a', d: -1, why: 'Правка' }];
+  const L1 = mk(), L2 = mk(); ST.ensureIds(L1); ST.ensureIds(L2); eq(L1.map(e => e.id), L2.map(e => e.id), 'ID по содержанию одинаковы на разных телефонах'); eq(new Set(L1.map(e => e.id)).size, 3, 'одинаковые записи различаются');
+  const A = {}, t0 = Date.UTC(2026, 10, 30, 23), L = [{ id: 'x1', t: t0, pid: 'a', d: 1, why: 'Покупка', k: 'buy', lots: [['l', 1, null, null]], op: 'c1', rd: 'rd1' }, { id: 'x2', t: t0 + 3600e3 * 2, pid: 'a', d: -1, why: 'Правка' }];
+  eq(ST.arcAdd(A, L).sort(), ['2026-11', '2026-12'], 'по месяцам'); eq(ST.arcAdd(A, L), [], 'повторно — ничего'); eq(ST.unpack(A['2026-11'][0]), L[0], 'запись восстанавливается целиком, со связями op и контейнера');
+  const big = A['2026-11'].concat([ST.pack({ id: 'x3', t: t0 - 1, pid: 'b', d: 2, why: 'Чек' })]), small = A['2026-11'];
+  eq(ST.union(big, small).length, 2, 'объединение полного и неполного — полное'); ok(ST.covers(big, small) && !ST.covers(small, big), 'проверка «всё на месте»');
+  const upd = ST.pack(Object.assign({}, L[1], { d: -3, t: L[1].t + 5 })); eq(ST.union(A['2026-12'], [upd])[0][3], -3, 'склеенная «Правка» — более поздняя версия'); eq(ST.union([upd], A['2026-12'])[0][3], -3, 'в любом порядке'); }
+
 console.log(`OK: партии запасов, ${n} проверок`);

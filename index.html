@@ -1222,7 +1222,7 @@ const CATS=["Белок","Углеводы","Овощи и фрукты","Жир
 const haveCat=c=>S.products.some(p=>p.id===c.id||p.catId===c.id);
 
 /* ---------- Хранение: несколько аккаунтов; копия на телефоне + облако ---------- */
-let ROOT=null, dbRef=null, saving=false, again=false, timer=null, syncState="local";
+let ROOT=null, dbRef=null, dbDb=null, dbUid=null, saving=false, again=false, timer=null, syncState="local";
 function fix(s){ // защитить от неполных или старых данных
   const d=clone(DEFAULT); if(!s||typeof s!=="object") return d;
   if(s.favRec!=null&&!Array.isArray(s.favRec)) s.favRec=[];
@@ -1352,7 +1352,7 @@ function fixRoot(r){ migFail=[];
   r.updatedAt=r.updatedAt||0; return r;
 }
 function useRoot(r){ROOT=fixRoot(r); S=ROOT.accounts[ROOT.active].state}
-function saveLocal(){let ok=true; try{localStorage.setItem("ration_v2",JSON.stringify(ROOT))}catch(e){ok=false} if(ok===saveFail){saveFail=!ok; saveWarn()}}
+function saveLocal(){arcCapture(ROOT); let ok=true; try{localStorage.setItem("ration_v2",JSON.stringify(ROOT))}catch(e){ok=false} if(ok===saveFail){saveFail=!ok; saveWarn()}}
 const PRE_KEY="ration_v2_before_dishdb";
 function preCopy(){try{const x=JSON.parse(localStorage.getItem(PRE_KEY)||"null"); return x&&x.data?x:null}catch(e){return null}}
 function loadLocal(){
@@ -1376,10 +1376,58 @@ async function flush(){
   if(!dbRef) return; if(saving){again=true;return}
   if(navigator.onLine===false){setSync("offline"); return}
   saving=true; setSync("saving");
-  try{await dbRef.set(clone(ROOT)); setSync("saved")}catch(e){setSync(navigator.onLine===false?"offline":"error")}
+  try{await dbRef.set(clone(ROOT)); setSync("saved"); arcSoon()}catch(e){setSync(navigator.onLine===false?"offline":"error")}
   saving=false; if(again){again=false; flush()}
 }
-window.addEventListener("online",()=>flush());
+window.addEventListener("online",()=>{flush(); arcSoon()});
+/* ==================== АРХИВ ЖУРНАЛА ЗАПАСОВ ====================
+   В данных аккаунта — рабочий журнал (последние 500 записей). Каждая запись сразу копируется в архив: отдельная запись
+   на телефоне (ration_v2_arc, в копии перед обновлениями не попадает), по аккаунтам и месяцам. Архив только пополняется.
+   В облаке — документ на аккаунт и месяц и оглавление {аккаунт:{месяц:{n,h}}}. Запись в облако: прочитать, объединить по ID,
+   записать, перечитать и проверить, что все свои записи на месте; до проверки месяц остаётся «к отправке» (и после перезапуска). */
+const ARC_KEY="ration_v2_arc";
+let ARC=null, arcBusy=false, arcTimer=null, arcState="";
+function arcLoad(){if(ARC) return ARC; try{ARC=JSON.parse(localStorage.getItem(ARC_KEY)||"null")}catch(e){ARC=null}
+  if(!ARC||typeof ARC!=="object") ARC={v:1,acc:{},dirty:{}}; if(!ARC.acc||typeof ARC.acc!=="object") ARC.acc={}; if(!ARC.dirty||typeof ARC.dirty!=="object") ARC.dirty={}; return ARC}
+function arcSave(){try{localStorage.setItem(ARC_KEY,JSON.stringify(ARC)); return true}catch(e){arcState="full"; return false}}
+// снять журналы аккаунтов в архив; у записей прежних версий появляется постоянный ID
+function arcCapture(root){if(!root||!root.accounts) return false; const A=arcLoad(); let ch=false;
+  Object.entries(root.accounts).forEach(([id,a])=>{const log=a&&a.state&&a.state.stock&&a.state.stock.log; if(!Array.isArray(log)||!log.length) return;
+    STOCK.ensureIds(log); const acc=A.acc[id]=A.acc[id]||{}; STOCK.arcAdd(acc,log).forEach(m=>{A.dirty[id+"|"+m]=1; ch=true})});
+  if(ch) arcSave(); return ch}
+// записи, которые уходят из рабочего журнала, — сразу в архив текущего аккаунта
+function arcKeep(cut){if(!cut||!cut.length||!ROOT) return; STOCK.ensureIds(cut); const A=arcLoad(), id=ROOT.active, acc=A.acc[id]=A.acc[id]||{}; STOCK.arcAdd(acc,cut).forEach(m=>A.dirty[id+"|"+m]=1); arcSave()}
+// влить записи из резервной копии или облака: {месяц:[...]} → архив аккаунта id
+function arcMerge(id,months){if(!months||typeof months!=="object") return; const A=arcLoad(), acc=A.acc[id]=A.acc[id]||{};
+  Object.keys(months).forEach(m=>{if(!Array.isArray(months[m])) return; const u=STOCK.union(acc[m],months[m]); if(JSON.stringify(u)!==JSON.stringify(acc[m]||[])){acc[m]=u; A.dirty[id+"|"+m]=1}}); arcSave()}
+function arcExport(scope){arcCapture(ROOT); const A=arcLoad(), ids=scope==="one"?[ROOT.active]:Object.keys(ROOT.accounts); return Object.fromEntries(ids.filter(id=>A.acc[id]).map(id=>[id,A.acc[id]]))}
+// вся история аккаунта: архив и рабочий журнал, новые сверху
+function stHistory(){const A=arcLoad(), acc=A.acc[ROOT.active]||{}, m=new Map();
+  Object.values(acc).forEach(L=>L.forEach(a=>m.set(a[0],STOCK.unpack(a)))); ST().log.forEach(e=>{if(e&&(!e.id||!m.has(e.id)||num(e.t)>=num(m.get(e.id).t))) m.set(e.id||Math.random(),e)});
+  return [...m.values()].sort((a,b)=>num(b.t)-num(a.t))}
+const arcSoon=()=>{clearTimeout(arcTimer); arcTimer=setTimeout(arcSync,1500)};
+const arcPath=(acc,m)=>"data/users/"+dbUid+"/arc_"+acc+"_"+m;
+const arcSig=L=>({n:(L||[]).length,h:STOCK.strHash(JSON.stringify((L||[]).map(a=>[a[0],a[1]])))});
+async function arcSync(){if(!dbDb||!dbUid||arcBusy) return; if(navigator.onLine===false){arcState="offline"; return} arcBusy=true; const A=arcLoad();
+  try{const ix=dbDb.doc("data/users/"+dbUid+"/arc_index"), is=await ix.get(), rem=(is.exists&&is.data()&&is.data().acc)||{}, mine={};
+    // 1. скачать месяцы, которые в облаке другие (новые записи с другого телефона)
+    for(const id of Object.keys(rem)) for(const m of Object.keys(rem[id]||{})){const loc=(A.acc[id]||{})[m], sg=arcSig(loc);
+      if(loc&&sg.h===rem[id][m].h) continue; const d=await dbDb.doc(arcPath(id,m)).get(), e=d.exists&&d.data()?d.data().e:null;
+      if(Array.isArray(e)){const acc=A.acc[id]=A.acc[id]||{}, u=STOCK.union(acc[m],e); acc[m]=u; if(!STOCK.covers(e,u)) A.dirty[id+"|"+m]=1}}
+    arcSave();
+    // 2. отправить месяцы с новыми записями: прочитать → объединить → записать → перечитать и проверить
+    for(const key of Object.keys(A.dirty)){const [id,m]=key.split("|"), loc=(A.acc[id]||{})[m]; if(!loc){delete A.dirty[key]; continue} const ref=dbDb.doc(arcPath(id,m));
+      for(let i=0;i<3;i++){const d=await ref.get(), e=d.exists&&d.data()&&Array.isArray(d.data().e)?d.data().e:[], u=STOCK.union(e,A.acc[id][m]); A.acc[id][m]=u;
+        if(!STOCK.covers(e,u)) await ref.set({acc:id,m,e:u});
+        const c=await ref.get(); if(c.exists&&STOCK.covers(c.data().e,u)){delete A.dirty[key]; (mine[id]=mine[id]||{})[m]=arcSig(c.data().e); break}}}
+    arcSave();
+    // 3. оглавление: дописать свои месяцы, не убирая чужих; проверить после записи
+    if(Object.keys(mine).length) for(let i=0;i<3;i++){const g=await ix.get(), cur=(g.exists&&g.data()&&g.data().acc)||{};
+      Object.keys(mine).forEach(id=>{cur[id]=Object.assign({},cur[id]||{},mine[id])}); await ix.set({acc:cur});
+      const c=await ix.get(), ca=(c.exists&&c.data().acc)||{}; if(Object.keys(mine).every(id=>Object.keys(mine[id]).every(m=>ca[id]&&ca[id][m]))) break}
+    arcState=Object.keys(A.dirty).length?"wait":"ok"}
+  catch(e){arcState=navigator.onLine===false?"offline":"error"}
+  arcBusy=false}
 window.addEventListener("offline",()=>setSync("offline"));
 async function connect(){
   try{
@@ -1387,13 +1435,15 @@ async function connect(){
     const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
     if(!db||!user) return;
     const id=await user.id(); if(!id) return;
-    dbRef=db.doc("data/users/"+id+"/state");
+    dbRef=db.doc("data/users/"+id+"/state"); dbDb=db; dbUid=id;
     const snap=await dbRef.get();
     const remote=snap.exists?snap.data():null;
     if(remote&&rootSchema(remote)<SCHEMA) snapSave("schema"+SCHEMA,JSON.stringify(remote),{from:rootSchema(remote),to:SCHEMA,src:"cloud"});
     const r=remote?fixRoot(clone(remote)):null;
+    arcCapture(ROOT); // журнал этого телефона — в архив до того, как данные из облака заменят его
     if(r&&(r.updatedAt||0)>=(ROOT.updatedAt||0)){useRoot(r); saveLocal(); render(); setSync("saved")}
     else {await dbRef.set(clone(ROOT)); setSync("saved")}
+    arcSync();
   }catch(e){ if(dbRef) setSync(navigator.onLine===false?"offline":"error") }
 }
 
@@ -1454,7 +1504,7 @@ function daysUsing(slotI,vi){const s=S.slots[slotI];return WD.filter((_,d)=>vIdx
 function kcalState(v,t){const d=v-t; if(Math.abs(d)<=t*0.03) return ["ok","в цели"]; if(d>0) return [d>t*0.08?"bad":"warn","+"+r(d)+" ккал"]; return [d<-t*0.08?"bad":"warn",r(d)+" ккал"]}
 
 /* ---------- Экраны ---------- */
-function render(){
+function render(){freeMemo={};
   if(S&&!S.ewDone) migrateEW();
   renderTabs();
   const v=document.getElementById("view"); v.dataset.mode=mode;
@@ -1971,9 +2021,9 @@ function stockSub(cid,need){const k=grpKey(cid), own=findOwn(cid), ex=own&&stHas
   let best=null,bg=0; for(const id in ST().items){if(P(id)&&grpKey(id)===k){const g=stG(id); if(g>bg){bg=g; best=id}}} if(best&&bg>ex) return best;
   if(own) return own.id; const o=GROUP_OF[cid]&&k!=="g:veg"?S.products.find(p=>grpKey(p.id)===k):null; return o?o.id:null}
 // списать из запасов с учётом замен: сначала сам продукт, потом замены, где больше
-function stTakeGroup(pid,g,why){const k=grpKey(pid), first=ownId(pid), out=[]; let left=num(g); if(!(left>0)) return out;
+function stTakeGroup(pid,g,why,x){const k=grpKey(pid), first=ownId(pid), out=[]; let left=num(g); if(!(left>0)) return out;
   const ids=Object.keys(ST().items).filter(id=>P(id)&&grpKey(id)===k&&stG(id)>0).sort((a,b)=>(b===first)-(a===first)||stG(b)-stG(a));
-  for(const id of ids){if(left<=0.5) break; const x=stTakeP(id,left,why); if(x.t>0){out.push([id,x.t,x.parts,x.e]); left-=x.t}} return out}
+  for(const id of ids){if(left<=0.5) break; const r=stTakeP(id,left,why,x); if(r.t>0){out.push([id,r.t,r.parts,r.e]); left-=r.t}} return out}
 // обязательный ли продукт в блюде: основа (мясо, рыба, яйца, творог) и гарнир. Овощи, соусы, сыр, масло — можно без них
 function isEss(cid,g,items){g=num(g); if(g<=15) return false; const r=homeRole(cid); if(r==="veg"||r==="oil"||r==="fruit") return false;
   if(["meat","egg","carb","bread","oats","dairy","ham"].includes(r)) return true;
@@ -2146,7 +2196,7 @@ function goalRes(){
 const STANDALONE=!!window.__STANDALONE__;
 let bkScope="all"; // резервная копия: "all" — все аккаунты телефона, "one" — только текущий
 function exportRoot(scope){if(scope!=="one") return ROOT; return {v:2,active:ROOT.active,updatedAt:ROOT.updatedAt,accounts:{[ROOT.active]:ROOT.accounts[ROOT.active]}}}
-function exportText(scope){scope=scope||bkScope; return JSON.stringify({app:"moy-racion",v:3,schema:SCHEMA,scope:scope==="one"?"one":"all",exportedAt:new Date().toISOString(),root:exportRoot(scope)})}
+function exportText(scope){scope=scope||bkScope; return JSON.stringify({app:"moy-racion",v:3,schema:SCHEMA,scope:scope==="one"?"one":"all",exportedAt:new Date().toISOString(),root:exportRoot(scope),arc:arcExport(scope==="one"?"one":"all")})}
 function backupCard(){
   return `<section class="card">
     <div class="note">${STANDALONE?"Копия нужна, чтобы данные не пропали при очистке Safari и чтобы перенести их на другой телефон.":"Чтобы перенести всё в версию без Claude: нажмите «Скопировать данные», откройте ту версию, вкладка «Аккаунт», вставьте и нажмите «Загрузить»."}</div>
@@ -2174,7 +2224,7 @@ function bkAsk(text){
   const r=bkCheck(text), m=document.getElementById("bkMsg");
   if(!r){m.innerHTML=`<div class="hint warn">Не похоже на данные приложения. Скопируйте текст целиком ещё раз.</div>`; return}
   const n=r.accounts?Object.keys(r.accounts).length:1, newer=Math.max(...(r.accounts?Object.values(r.accounts).map(a=>+(a&&a.state&&a.state.schema)||0):[+r.schema||0]))>SCHEMA;
-  ctx.bkData=r; try{ctx.bkPhotos=JSON.parse(text).photos||null}catch(e){ctx.bkPhotos=null}
+  ctx.bkData=r; try{ctx.bkPhotos=JSON.parse(text).photos||null}catch(e){ctx.bkPhotos=null} try{const x=JSON.parse(text).arc; ctx.bkArc=x&&typeof x==="object"?x:null}catch(e){ctx.bkArc=null}
   const cur=esc(ROOT.accounts[ROOT.active].name);
   m.innerHTML=(newer?`<div class="hint warn">Копия сделана в более новой версии приложения. Данные загрузятся, но лучше сначала обновить приложение.</div>`:"")+(n===1&&Object.keys(ROOT.accounts).length===1
     ?(S.onboard?`<div class="hint warn">Загрузить данные из копии?</div><button class="btn danger block" data-act="bkok">Да, загрузить</button>`:`<div class="hint warn">Заменить данные на телефоне этой копией или добавить её отдельным аккаунтом? Текущие данные сохранятся в копии на телефоне.</div><button class="btn danger block" data-act="bkok">Да, заменить</button><button class="btn block" data-act="bkok_add">Добавить как новый аккаунт</button>`)
@@ -3858,7 +3908,7 @@ const stKind=why=>(ST_KIND.find(([re])=>re.test(why))||[0,"adj"])[1];
 function stLog(pid,d,why,lots,x){const s=ST(), last=s.log[s.log.length-1], k=stKind(why);
   if(last&&last.pid===pid&&last.why===why&&why==="Правка"&&Date.now()-last.t<90000&&!s.log.some(e=>e.rev&&e.rev===last.id)){last.d=Math.round((last.d+d)*10)/10; last.t=Date.now(); if(lots) last.lots=(last.lots||[]).concat(lots); return last}
   const e=Object.assign({id:uid("m"),t:Date.now(),pid,d:Math.round(d*10)/10,why,k},lots&&lots.length?{lots}:{},x||{}); s.log.push(e);
-  if(s.log.length>500) s.log.splice(0,s.log.length-500); return e}
+  if(s.log.length>500) arcKeep(s.log.splice(0,s.log.length-500)); return e}
 // запись запаса с партиями
 function stIt(pid){const s=ST(); const it=s.items[pid]||(s.items[pid]={g:0,added:isoToday(),lots:[]}); if(!Array.isArray(it.lots)) STOCK.init(it,LOT_ID); return it}
 // положить партией: o.exp — срок, o.lot — добавить в эту партию. Возвращает [партия, запись журнала]
@@ -3866,7 +3916,7 @@ function stPutLot(pid,g,why,o){if(!pid||!(num(g)>0)) return null; o=o||{}; const
   const e=stLog(pid,pt[1],why,[[pt[0],pt[1]]],o.x); return [pt[0],e.id]}
 // взять по FEFO: {t, parts:[[партия,г,срок,дата]], e — запись журнала}
 function stTakeP(pid,g,why,x){if(!stHas(pid)||!(num(g)>0)) return {t:0,parts:[]}; const it=stIt(pid), parts=STOCK.take(it,Math.min(num(g),stG(pid))), t=Math.round(parts.reduce((a,p)=>a+p[1],0)*10)/10;
-  const e=t>0?stLog(pid,-t,why,parts.map(p=>[p[0],-p[1]]),x):null; return {t,parts,e:e&&e.id}}
+  const e=t>0?stLog(pid,-t,why,parts.map(p=>[p[0],-p[1],p[2],p[3]]),x):null; return {t,parts,e:e&&e.id}}
 // установить остаток: прибавка — новая партия (срок exp), убыль — по FEFO
 function stSet(pid,g,why,exp){if(!pid) return; const it=stIt(pid), d=Math.round((Math.max(0,num(g))-num(it.g))*10)/10;
   if(d>=0.1) stPutLot(pid,d,why||"Правка",{exp}); else if(d<=-0.1) stTakeP(pid,-d,why||"Правка")}
@@ -3874,7 +3924,7 @@ function stPut(pid,g,why,exp){const r=stPutLot(pid,g,why,{exp}); return r}
 function stTake(pid,g,why){return stTakeP(pid,g,why).t}
 // вернуть взятое: в те же партии, если известны
 function stBack(pid,g,why,parts,rev){if(!pid||!(num(g)>0)) return; const it=stIt(pid);
-  if(parts&&parts.length){STOCK.putBack(it,parts); stLog(pid,parts.reduce((a,p)=>a+p[1],0),why,parts.map(p=>[p[0],p[1]]),rev?{rev}:null)} else stPutLot(pid,g,why,{x:rev?{rev}:null})}
+  if(parts&&parts.length){STOCK.putBack(it,parts); stLog(pid,parts.reduce((a,p)=>a+p[1],0),why,parts.map(p=>[p[0],p[1],p[2]||null,p[3]||null]),rev?{rev}:null)} else stPutLot(pid,g,why,{x:rev?{rev}:null})}
 // отменить покупку: из купленной партии убирается только то, что в ней осталось (съеденное не возвращается)
 function stUnbuy(pid,g,lk,why){const it=ST().items[pid]; if(!it) return 0;
   if(Array.isArray(lk)&&it.lots&&it.lots.some(l=>l.id===lk[0])){const pt=STOCK.takeLot(stIt(pid),lk[0],g); if(!pt) return 0; stLog(pid,-pt[1],why,[[pt[0],-pt[1]]],{rev:lk[1]}); return pt[1]}
@@ -3940,11 +3990,18 @@ function stockForExtra(x){
 function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: "+x.name,pt,e)) }
 
 /* сколько нужно по плану */
-function needAhead(days){const need={}; ensureToday();
-  for(let k=0;k<days;k++){const d=(todayIdx+k)%7; S.slots.forEach(s=>{ if(k===0&&S.eaten.done.includes(s.key)) return;
+function needAhead(days){return needRange(0,days)}
+// сколько продуктов нужно меню на дни с from по to-1 от сегодня
+function needRange(from,to){const need={}; ensureToday();
+  for(let k=from;k<to;k++){S.slots.forEach(s=>{ if(k===0&&S.eaten.done.includes(s.key)) return;
     const v=mealOnDate(s,isoAdd(isoToday(),k));
     (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})})}
   return need}
+/* Свободный остаток: остаток минус резерв меню на 7 дней. Резерв обычного меню с дня from (план из запасов на дни до from
+   заменяет их меню, поэтому их резерв не вычитается). Считается один раз за отрисовку */
+let freeMemo={};
+function regNeed(from){const k="r"+from; if(freeMemo[k]) return freeMemo[k]; const keep=S.mplan; S.mplan=null; let n; try{n=needRange(from,7)}finally{S.mplan=keep} return freeMemo[k]=n}
+function stFree(pid,from){from=from||0; const k="f"+from; const m=freeMemo[k]||(freeMemo[k]=from===0?needAhead(7):regNeed(from)); return Math.max(0,Math.round((stG(pid)-num(m[pid]))*10)/10)}
 function stAmt(p,g){const u=unitOf(p); return u==="ml"?fmtMl(g):u==="pc"?pcsTxt(p,g):fmtG(g)}
 
 /* ---------- Вкладка «Запасы» ---------- */
@@ -3980,6 +4037,19 @@ function viewStock(){
 function rdSection(){const today=isoToday();
   return `<div class="grp">Готовая еда</div><section class="card cells">${RD().map(b=>{const dl=daysBetween(today,b.exp);
     return `<button class="prow" data-act="rd_open" data-id="${esc(b.id)}"><span class="w"><span class="n">${esc(b.name)}</span><span class="h${dl<=0?" t-warn":""}">${r(b.mac[0])} ккал · Б ${r(b.mac[1])} за порцию · ${dl<0?"срок прошёл":dl===0?"съесть сегодня":"ещё "+dl+" "+plural(dl,["день","дня","дней"])}</span></span><span class="shi-r num">${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}</span></button>`}).join("")}</section>`}
+/* Отмена приготовления: продукты возвращаются в те же партии в доле оставшихся порций (n / n0).
+   Исходные записи «Приготовил» остаются; к каждой — обратная запись (rev) с тем же op и контейнером. Повторно не отменяется */
+function rdCookEntries(x){return stHistory().filter(e=>e&&e.op===x.op&&e.k==="cook")}
+function rdUncookCheck(x){if(!x.op||!(num(x.n0)>0)) return {ok:false,why:"Этот контейнер приготовлен до появления отмены — вернуть продукты можно только вручную в «Дома»."};
+  const E=rdCookEntries(x), H=stHistory(); if(x.undone||E.some(e=>H.some(r=>r.rev===e.id))) return {ok:false,why:"Приготовление уже отменено."};
+  const f=Math.max(0,Math.min(1,num(x.n)/num(x.n0))); if(f<=0) return {ok:false,why:"Все порции уже съедены или выброшены — возвращать нечего."};
+  if(!E.length) return {ok:false,why:"Записи о приготовлении не найдены в журнале."};
+  return {ok:true,f,E,share:f>=0.999?"всё":Math.round(f*100)+"%"}}
+function rdUncook(x){const c=rdUncookCheck(x); if(!c.ok) return 0; let n=0;
+  c.E.forEach(e=>{const parts=(e.lots||[]).map(([l,g,exp,inn])=>[l,Math.round(-num(g)*c.f*10)/10,exp||null,inn||null]).filter(p=>p[1]>0);
+    if(!parts.length) return; const it=stIt(e.pid); STOCK.putBack(it,parts);
+    stLog(e.pid,parts.reduce((a,p)=>a+p[1],0),"Отмена: "+e.why,parts.map(p=>[p[0],p[1],p[2],p[3]]),{rev:e.id,op:x.op,rd:x.id}); n++});
+  x.undone=isoToday(); x.n=0; return n}
 function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const today=isoToday(), dl=daysBetween(today,b.exp);
   const open=S.slots.filter(s=>!S.eaten.done.includes(s.key));
   openSheet(esc(b.name),`<div class="chips">${macChips(b.mac)}</div>
@@ -3990,26 +4060,28 @@ function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const tod
     <div class="grp">Контейнер</div>
     <div class="grid2"><button class="btn" data-act="rd_minus" data-id="${esc(b.id)}">−1 порция</button><button class="btn" data-act="rd_day" data-id="${esc(b.id)}">+1 день к сроку</button></div>
     <button class="btn danger block" data-act="rd_del" data-id="${esc(b.id)}">Убрать контейнер</button>
+    ${b.op?`<button class="btn block" data-act="rd_uncook_ask" data-id="${esc(b.id)}">Отменить приготовление</button><div id="rdUn"></div>`:""}
     <div class="note">«−1 порция» — если выбросили или отдали: КБЖУ дня не меняется. Порции сами встают в меню на ближайшие дни.</div>`)}
 function rdEat(id,k){const b=rdById(id); if(!b||b.n<0.01) return; ensureToday(); const dm=k?dmMeal(isoToday(),k):null;
   if(dm&&dm.ready===b.id){ if(!S.eaten.done.includes(k)){S.eaten.done.push(k); stockEatSlot(k)} return }
   if(k) setPart(k,0); // плановый приём не ели — его продукты не списываются, подгонка дня считает порцию
   const t=Math.min(1,b.n); b.n=Math.round((b.n-t)*100)/100;
   addExtra({name:b.name,kcal:b.mac[0]*t,p:b.mac[1]*t,f:b.mac[2]*t,c:b.mac[3]*t,ready:b.id,used:[["ready:"+b.id,t]]})}
+let logN=80;
 function viewStockLog(){
-  const L=ST().log.slice().reverse().filter(x=>P(x.pid)).slice(0,80);
+  const all=stHistory().filter(x=>P(x.pid)), L=all.slice(0,logN);
   if(!L.length) return `<div class="empty card">Здесь будет история: покупки, списания, правки.</div>`;
   let lastDay="", h=`<section class="card" style="gap:0;padding-block:4px">`;
   L.forEach(x=>{const d=new Date(x.t), day=d.toLocaleDateString("ru-RU",{day:"numeric",month:"long"}); if(day!==lastDay){h+=`<div class="lg-d">${day}</div>`; lastDay=day}
     const p=P(x.pid); h+=`<div class="row frow" style="cursor:default"><span class="w"><span class="n">${esc(p.name.split(" (")[0])}</span><span class="h">${esc(x.why)} · ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}</span></span><span class="r num ${x.d>0?"t-ok":""}">${x.d>0?"+":"−"}${stAmt(p,Math.abs(x.d))}</span></div>`});
-  return h+`</section>`;
+  return h+`</section>${all.length>L.length?`<button class="btn block" data-act="st_logmore">Показать раньше (ещё ${all.length-L.length})</button>`:""}${dbDb?`<p class="note">Вся история хранится на телефоне и в облаке${arcState==="wait"||arcState==="offline"||arcState==="error"?" · часть ещё не отправлена, отправлю при связи":""}.</p>`:`<p class="note">Вся история хранится на телефоне и попадает в резервную копию.</p>`}`;
 }
 function stUnits(p){return p.pieceG?["g","pc","ml"]:["g","ml"]}
 const uName=(p,u)=>u==="pc"?(p.pieceName||"шт"):u==="ml"?"мл":"г";
 function sheetStock(pid,isNew){
   const p=P(pid); if(!p) return; const it=ST().items[pid]||{}; ctx={mode:"stockEdit",pid,isNew}; const g=isNew&&!stHas(pid)?(p.pieceG&&unitOf(p)==="pc"?p.pieceG:500):stG(pid);
   const hist=ST().log.filter(x=>x.pid===pid).slice(-6).reverse();
-  const L=stHas(pid)?STOCK.live(stIt(pid)).slice().sort(STOCK.fefo):[], many=L.length>1, rs=STOCK.reserve(stG(pid),needAhead(7)[pid]||0);
+  const L=stHas(pid)?STOCK.live(stIt(pid)).slice().sort(STOCK.fefo):[], many=L.length>0&&!isNew, rs=STOCK.reserve(stG(pid),needAhead(7)[pid]||0);
   const lots=L.length&&!isNew?`<div class="grp" style="margin-top:4px">Партии · расходуются по сроку</div><div class="list">${L.map(l=>{const dl=daysLeft(l.exp);
     return `<div class="row frow lotrow" style="cursor:default" data-key="lot-${esc(l.id)}"><span class="w"><span class="n num">${stAmt(p,l.g)}</span><span class="h${dl!=null&&dl<=2?" t-warn":""}">${l.in?"с "+dateTxt(l.in):"дата не известна"}${l.exp?" · "+expTxt(l.exp):""}</span></span>
       ${many?`<input class="lotexp" type="date" data-lotexp="${esc(l.id)}" value="${l.exp||""}" aria-label="Годен до: партия ${stAmt(p,l.g)}">`:""}<button class="btn small${dl!=null&&dl<0?" danger":""}" data-act="st_spoil" data-lot="${esc(l.id)}" aria-label="Испортилось: списать партию ${stAmt(p,l.g)}">Испортилось</button></div>`}).join("")}</div>`:"";
@@ -4020,7 +4092,7 @@ function sheetStock(pid,isNew){
     <div class="seg" id="stU">${stUnits(p).map(u=>`<button data-act="st_unit" data-v="${u}" aria-pressed="${unitOf(p)===u}">${esc(uName(p,u))}</button>`).join("")}</div>
     ${p.pieceG?`<div class="note">1 ${esc(p.pieceName||"шт")} = ${fmtW(p.pieceG)} г. Миллилитры считаются как граммы.</div>`:`<div class="note">Миллилитры считаются как граммы (для молока и кефира это почти точно).</div>`}
     ${resTxt}
-    <div class="grid2"><div class="field"><label for="stExp">${many?"Годен до — для добавленного":"Годен до"}</label><input id="stExp" type="date" value="${many?"":it.exp||""}"></div><div class="field"><label for="stCat">Категория</label><select id="stCat">${STCATS.map(c=>`<option ${catOfP(p)===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
+    <div class="grid2"><div class="field"><label for="stExp">${many?"Годен до — только для добавленного":"Годен до"}</label><input id="stExp" type="date" value="${many?"":it.exp||""}"></div><div class="field"><label for="stCat">Категория</label><select id="stCat">${STCATS.map(c=>`<option ${catOfP(p)===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
     <div class="field"><label for="stMin">Держать дома не меньше${p.pieceG&&unitOf(p)==="pc"?", "+esc(p.pieceName||"шт"):unitOf(p)==="ml"?", мл":", г"}</label><input id="stMin" type="text" inputmode="decimal" autocomplete="off" value="${it.min?inUnit(p,it.min):""}" placeholder="не следить"></div>
     <button class="btn primary block" data-act="st_save">${isNew?"Добавить в запасы":"Сохранить"}</button>
     <button class="lnk" data-act="st_prod" data-id="${esc(pid)}">Изменить название и КБЖУ</button>
@@ -4053,8 +4125,8 @@ function genTarget(){
 }
 const rnd=g=>g<30?Math.max(1,Math.round(g)):Math.round(g/5)*5;
 function genEval(c,k,subs){subs=subs||{};
-  const items=c.items.map((it,i)=>{const sb=subs[i], pid=sb?sb.pid:it.pid, g=rnd((sb?sb.g:it.g)*k), p=prodOf(pid), tracked=stHas(pid), have=tracked?stG(pid):0;
-    const opt=g<=12&&p.kcal>=500||g<=5; return {i,pid,p,g,tracked,have,ok:(tracked&&have>=g*0.98)||(!tracked&&opt),opt:!tracked&&opt,sub:!!sb,base:it}});
+  const items=c.items.map((it,i)=>{const sb=subs[i], pid=sb?sb.pid:it.pid, g=rnd((sb?sb.g:it.g)*k), p=prodOf(pid), tracked=stHas(pid), have=tracked?stFree(pid):0, tot=tracked?stG(pid):0;
+    const opt=g<=12&&p.kcal>=500||g<=5; return {i,pid,p,g,tracked,have,tot,ok:(tracked&&have>=g*0.98)||(!tracked&&opt),opt:!tracked&&opt,sub:!!sb,base:it}});
   const m=items.reduce((a,x)=>add(a,[x.p.kcal,x.p.p,x.p.f,x.p.c].map(v=>v*x.g/100)),Z());
   const kAll=Math.max(1,m[0]), kOk=items.reduce((a,x)=>a+x.p.kcal*Math.min(x.g,x.have)/100,0);
   const exp=items.some(x=>x.tracked&&x.have>0&&(d=>d!=null&&d<=3)(daysLeft(ST().items[x.pid].exp)));
@@ -4084,14 +4156,15 @@ function viewGen(){
 }
 function genSubs(x,k,usedIds){
   const cat=catOfP(x.p), key=cat==="Белок"?"p":cat==="Углеводы"?"c":cat==="Жиры"?"f":null;
-  return Object.keys(ST().items).filter(id=>id!==x.pid&&!usedIds.includes(id)&&stG(id)>0&&P(id)&&catOfP(P(id))===cat).map(id=>{const q=P(id);
-    let g=key&&q[key]>0.5?x.g*x.p[key]/q[key]:x.g; g=Math.min(g,x.g*3); const g0=g/k; return {id,q,g:rnd(g),g0,enough:stG(id)>=rnd(g)*0.98}}).sort((a,b)=>(b.enough-a.enough)||(a.g-b.g)).slice(0,3);
+  return Object.keys(ST().items).filter(id=>id!==x.pid&&!usedIds.includes(id)&&stFree(id)>0&&P(id)&&catOfP(P(id))===cat).map(id=>{const q=P(id);
+    let g=key&&q[key]>0.5?x.g*x.p[key]/q[key]:x.g; g=Math.min(g,x.g*3); const g0=g/k; return {id,q,g:rnd(g),g0,enough:stFree(id)>=rnd(g)*0.98}}).sort((a,b)=>(b.enough-a.enough)||(a.g-b.g)).slice(0,3);
 }
 function sheetGen(){
   const G=ctx.gen, c=genCands().find(x=>x.key===G.key); if(!c){closeSheet(); return}
   const tg=genTarget(), ev=genEval(c,G.k,G.subs), t=tg.t, used=ev.items.map(x=>x.pid);
   const rows=ev.items.map(x=>{const sb=x.ok?[]:genSubs(x,G.k,used);
-    const st=x.opt?`<span class="t-mut">по желанию, если есть дома</span>`:x.tracked?(x.ok?`<span class="t-mut">дома ${stAmt(x.p,x.have)} → останется ${stAmt(x.p,x.have-x.g)}</span>`:`<span class="t-bad">дома ${stAmt(x.p,x.have)}, не хватает ${stAmt(x.p,x.g-x.have)}</span>`):`<span class="t-bad">нет дома</span>`;
+    const rs=x.tot>x.have+0.05?` (всего ${stAmt(x.p,x.tot)}, остальное под меню)`:"";
+    const st=x.opt?`<span class="t-mut">по желанию, если есть дома</span>`:x.tracked?(x.ok?`<span class="t-mut">свободно ${stAmt(x.p,x.have)}${rs} → останется ${stAmt(x.p,x.have-x.g)}</span>`:`<span class="t-bad">свободно ${stAmt(x.p,x.have)}${rs}, не хватает ${stAmt(x.p,x.g-x.have)}</span>`):`<span class="t-bad">нет дома</span>`;
     return `<div class="gi${x.ok?"":" miss"}"><div class="gi-t"><span>${esc(x.p.name)}${x.sub?` <span class="tagp">замена</span>`:""}</span><b class="num">${amtHtml(x.p,x.g)}</b></div><div class="gi-s">${st}${x.sub?` · <button class="lnk" data-act="gen_unsub" data-i="${x.i}">вернуть</button>`:""}</div>
       ${sb.length?`<div class="gi-sub">${sb.map(o=>`<button class="vchip" data-act="gen_sub" data-i="${x.i}" data-id="${esc(o.id)}" data-g="${o.g0}">→ ${esc(o.q.name.split(" (")[0])} ${r(o.g)} г${o.enough?"":" (мало)"}</button>`).join("")}</div>`:""}</div>`}).join("");
   const dayAfter=tg.left.map((v,i)=>v-ev.m[i]);
@@ -4123,9 +4196,10 @@ document.addEventListener("click",e=>{
   if(a==="st_save"){const p=P(ctx.pid), g=fromUnit(p,num(document.getElementById("stQ").value)), ex=document.getElementById("stExp").value, cat=document.getElementById("stCat").value;
     const was=stHas(p.id), L0=was?STOCK.live(stIt(p.id)):[];
     document.querySelectorAll("[data-lotexp]").forEach(i=>{const l=stIt(p.id).lots.find(x=>x.id===i.dataset.lotexp); if(l) l.exp=i.value||null});
-    if(L0.length<=1) stIt(p.id).lots.forEach(l=>l.exp=ex||null); STOCK.sync(stIt(p.id));
+    STOCK.sync(stIt(p.id)); // сроки партий меняются только их собственными полями
     stSet(p.id,g,was?"Правка":"Добавлен",ex||null); const it=ST().items[p.id]; if(!STOCK.live(it).length) it.exp=ex||null; const mn=fromUnit(p,num(document.getElementById("stMin").value)); if(mn>0) it.min=mn; else delete it.min; if(cat!==catOfP(Object.assign({},p,{id:"__"}))) it.cat=cat; else delete it.cat; if(!was) it.added=isoToday(); closeSheet(); commit(); return}
   if(a==="st_del"){const id=ctx.pid; stTakeP(id,stG(id),"Убран из запасов"); delete ST().items[id]; closeSheet(); commit(); return}
+  if(a==="st_logmore"){logN+=200; render(); return}
   if(a==="st_spoil"){const id=ctx.pid; stSpoil(id,b.dataset.lot); commit(); sheetStock(id,false); return}
   if(a==="gen_mode"){genMode=b.dataset.v; render(); return}
   if(a==="gen_all"){genShowAll=true; render(); return}
@@ -4169,7 +4243,8 @@ function slotCands(key){const out=[], seen=new Set(), ex=ST().excl;
 function scaleItems(items,k){return items.map(it=>({pid:it.pid,g:rnd(it.g*k)}))}
 function isOpt(it){const p=prodOf(it.pid); return p&&!stHas(it.pid)&&((it.g<=12&&p.kcal>=500)||it.g<=5)}
 function buildPlan(n,strict){
-  const vs={}; Object.keys(ST().items).forEach(id=>vs[id]=stG(id)); const uses={}, days=[]; ensureToday();
+  freeMemo={}; const vs={}; Object.keys(ST().items).forEach(id=>vs[id]=stFree(id,n)); const uses={}, days=[]; ensureToday();
+  // выше: план на n дней заменяет их меню, поэтому их резерв не вычитается; резерв остальных дней недели остаётся
   for(let k=0;k<n;k++){
     const iso=isoAdd(isoToday(),k), d=wdOf(iso), T=dayTarget(d), sh=slotShares(d), meals=[], dayUse={};
     S.slots.forEach((s,si)=>{
@@ -4194,8 +4269,9 @@ function buildPlan(n,strict){
   }
   return {created:Date.now(),n,strict,days,accepted:false};
 }
-function planAlloc(){const P_=MP(); const vs={}, short={}, ms=new Map(); if(!P_) return {short,ms};
-  Object.keys(ST().items).forEach(id=>vs[id]=stG(id)); ensureToday();
+function planAlloc(){const P_=MP(); const vs={}, short={}, ms=new Map(); if(!P_) return {short,ms}; ensureToday();
+  const last=P_.days.reduce((m,d)=>d.iso>m?d.iso:m,""), kEnd=Math.max(0,Math.min(7,daysBetween(isoToday(),last)+1));
+  Object.keys(ST().items).forEach(id=>vs[id]=stFree(id,kEnd));
   P_.days.forEach(day=>{ if(day.iso<isoToday()) return; day.meals.forEach(m=>{ if(m.off) return; if(day.iso===isoToday()&&S.eaten.done.includes(m.slot)) return;
     const sm=[]; m.items.forEach(it=>{ if(isOpt(it)) return; const have=vs[it.pid]||0, t=Math.min(have,it.g); if(vs[it.pid]!=null) vs[it.pid]=have-t; const sh=it.g-t; if(sh>0.5){short[it.pid]=(short[it.pid]||0)+sh; sm.push([it.pid,sh])}}); ms.set(m,sm)})});
   return {short,ms,left:vs};
@@ -4489,9 +4565,13 @@ document.addEventListener("click",e=>{
   if(a==="prep_n"){prepN=+b.dataset.v; sheetPrep(dishById(b.dataset.id)); return}
   if(a==="prep_fav"){const id=b.dataset.id; S.favRec=(S.favRec||[]).includes(id)?S.favRec.filter(x=>x!==id):(S.favRec||[]).concat(id); commit(); sheetPrep(dishById(id)); return}
   if(a==="prep_shop"){const d=dishById(b.dataset.id); if(!d) return; const src=d.name+" ×"+prepN; prepCan(d,prepN).miss.forEach(([cid,x])=>shxPush(stockSub(cid)||ensureProd(cid),x,src)); closeSheet(); commit(); return}
-  if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; const sk=prepCan(d,prepN).skip, por=[];
-    d.items.forEach(([cid,g])=>{if(sk.includes(cid)) return; const pid=stockSub(cid,num(g)*prepN)||ensureProd(cid); stTakeGroup(pid,num(g)*prepN,"Приготовил: "+d.name); por.push([pid,num(g)])});
-    rdAdd(d.name,d.id,prepN,por); closeSheet(); commit(); return}
+  if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; const sk=prepCan(d,prepN).skip, por=[], op=uid("c"), rid=uid("rd");
+    // операция приготовления: записи журнала и контейнер связаны общим ID (op), контейнер знает, сколько порций приготовлено (n0)
+    d.items.forEach(([cid,g])=>{if(sk.includes(cid)) return; const pid=stockSub(cid,num(g)*prepN)||ensureProd(cid); stTakeGroup(pid,num(g)*prepN,"Приготовил: "+d.name,{op,rd:rid}); por.push([pid,num(g)])});
+    const bx=rdAdd(d.name,d.id,prepN,por); bx.id=rid; bx.op=op; bx.n0=prepN; closeSheet(); commit(); return}
+  if(a==="rd_uncook"){const x=rdById(b.dataset.id); if(!x) return; const n=rdUncook(x); closeSheet(); commit(); return}
+  if(a==="rd_uncook_ask"){const x=rdById(b.dataset.id), c=x&&rdUncookCheck(x); const el=document.getElementById("rdUn"); if(!el||!c) return;
+    el.innerHTML=c.ok?`<div class="hint warn">Отменить приготовление? В запасы вернётся ${c.share} продуктов — по оставшимся ${fmtW(x.n)} из ${fmtW(x.n0)} ${plural(Math.ceil(x.n0),["порции","порций","порций"])}. Съеденное и выброшенное не вернётся. Контейнер уберётся, в журнале останется и приготовление, и отмена.</div><button class="btn danger block" data-act="rd_uncook" data-id="${esc(x.id)}">Да, отменить приготовление</button>`:`<div class="hint">${esc(c.why)}</div>`; return}
   if(a==="vrename"){const s=S.slots[ctx.s], n=vName.value.trim(); if(n){s.variants[vIdx(s,selDay)].name=n; commit(); sheetVariants()} return}
   if(a==="vall"){const s=S.slots[ctx.s], vi=vIdx(s,selDay); S.schedule.forEach(d=>d[s.key]=vi); commit(); sheetVariants(); return}
   if(a==="vcopy"){const s=S.slots[ctx.s], v=clone(s.variants[vIdx(s,selDay)]); v.name=v.name+" (новый)"; s.variants.push(v); S.schedule[selDay][s.key]=s.variants.length-1; commit(); sheetVariants(); return}
@@ -4529,10 +4609,12 @@ document.addEventListener("click",e=>{
   if(a==="bkimport"){bkAsk(document.getElementById("bkIn").value); return}
   if(a==="bkok_one"||a==="bkok_add"){if(!ctx.bkData) return; snapSave("import",JSON.stringify(ROOT)); const one=bkOneAcc(clone(ctx.bkData)); let st=fix(one.state); try{st=migState(st)}catch(err){document.getElementById("bkMsg").innerHTML=`<div class="hint warn">Копию не удалось обновить до этой версии, ничего не изменилось.</div>`; return}
     let ph=ctx.bkPhotos;
+    const arc1=ctx.bkArc?Object.values(ctx.bkArc)[0]:null;
     if(a==="bkok_one"){ROOT.accounts[ROOT.active].state=st; if(one.name&&one.name!=="Из копии") ROOT.accounts[ROOT.active].name=one.name}
     else {const id="a"+Date.now().toString(36), nm=one.name+(Object.values(ROOT.accounts).some(x=>x.name===one.name)?" (из копии)":""); ph=bkRemapPhotos(st,ph); ROOT.accounts[id]={name:nm,state:st}; ROOT.active=id}
+    if(arc1) arcMerge(ROOT.active,arc1); // архив журнала из копии — к этому аккаунту, ничего не убирая
     S=ROOT.accounts[ROOT.active].state; if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0); return}
-  if(a==="bkok"){if(ctx.bkData){const ph=ctx.bkPhotos; snapSave("import",JSON.stringify(ROOT)); useRoot(clone(ctx.bkData)); if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0)} return}
+  if(a==="bkok"){if(ctx.bkData){const ph=ctx.bkPhotos; snapSave("import",JSON.stringify(ROOT)); arcCapture(ROOT); useRoot(clone(ctx.bkData)); if(ctx.bkArc) Object.keys(ctx.bkArc).forEach(id=>arcMerge(id,ctx.bkArc[id])); if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0)} return}
   if(a==="recmacro"){const m=recMacros(S.profile.goal); S.profile.pPerKg=m.p; S.profile.fPerKg=m.f; commit(); return}
   if(a==="accswitch"){if(ROOT.accounts[b.dataset.id]){ROOT.active=b.dataset.id; S=ROOT.accounts[ROOT.active].state; selDay=todayIdx; editDish=null; commit()} return}
   if(a==="accnew"){document.getElementById("accBox").innerHTML=`<div class="field"><label for="accName">Имя нового аккаунта</label><input id="accName" placeholder="например, Набор весной"></div><div class="grid2"><button class="btn primary block" data-act="accnewok" data-copy="0">С нуля</button><button class="btn block" data-act="accnewok" data-copy="1">Копия текущего</button></div><div class="note">«С нуля» — пустой рацион и короткая настройка: цель, рост, вес. Готовый шаблон можно выбрать в конце.</div>`; return}
@@ -4610,7 +4692,7 @@ function hideUndo(){const el=document.getElementById("toast"); if(el){el.classLi
 function undoKeepLog(cur,st){const L=cur.stock&&cur.stock.log||[], have=new Set(((st.stock||{}).log||[]).map(e=>e&&e.id).filter(Boolean));
   const add=L.filter(e=>e&&e.id&&!have.has(e.id)); if(!add.length||!st.stock) return; const t=Date.now();
   st.stock.log=(st.stock.log||[]).concat(add,add.slice().reverse().map(e=>Object.assign({id:uid("m"),t,pid:e.pid,d:-e.d,why:"Отмена: "+e.why,k:"undo",rev:e.id},e.lots?{lots:e.lots.map(([l,g])=>[l,-g])}:{})));
-  if(st.stock.log.length>500) st.stock.log.splice(0,st.stock.log.length-500)}
+  if(st.stock.log.length>500) arcKeep(st.stock.log.splice(0,st.stock.log.length-500))}
 function undoable(label,fn){const before=snapState(); fn(); offerUndo(before,typeof label==="function"?label():label)}
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;

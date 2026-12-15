@@ -1,12 +1,11 @@
 // Совместимость с прежней версией приложения (v49, этап 0B) после перехода на схему 2 (единый каталог продуктов).
 // Прежняя сборка — по адресу /alt/ (run.mjs достаёт её из git), данные браузера общие. Облако — подмена claude.use("db")
 // с хранением в localStorage, как два телефона с одним аккаунтом. Проверяются открытие, изменение, сохранение, копии и синхронизация.
-import fs from 'node:fs'; import { createRequire } from 'node:module';
+import fs from 'node:fs'; import { CLOUD } from '../mockcloud.mjs'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const CUR = +fs.readFileSync(new URL('../../../index.html', import.meta.url), 'utf8').match(/const SCHEMA=(\d+)/)[1]; // текущая схема данных
 const { build, ID } = require('../../fixtures/legacy.js'), CAT = require('../../lib/catalog.js')();
-const CLOUD = `(()=>{ if(!localStorage.getItem("mock_on")) return; const K="mock_cloud";
-  window.claude={use:async n=>n==="db"?{doc:()=>({get:async()=>{const t=localStorage.getItem(K); return {exists:!!t,data:()=>JSON.parse(t)}},set:async v=>{localStorage.setItem(K,JSON.stringify(v))}})}:{id:async()=>"u-test"}}})()`;
+// облако — общая подмена (документы по пути)
 export default async a => {
   if (!process.env.ALT_ROOT) throw new Error('нужна прежняя сборка: запускайте через run.mjs');
   await a.send('Page.enable'); await a.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOUD });

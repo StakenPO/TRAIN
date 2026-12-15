@@ -57,7 +57,7 @@ export default async a => {
   // отмена «Съел»: обратная запись, продукт — в те же партии
   await ACT('eat', { k: 'lunch' });
   const unE = (await last(1))[0];
-  a.ok(unE.k === 'undo' && unE.d === need && unE.rev === eatE.id && JSON.stringify(unE.lots) === JSON.stringify(eatE.lots.map(([l, g]) => [l, -g])), 'отмена: обратная запись со ссылкой на отменённую и теми же партиями');
+  a.ok(unE.k === 'undo' && unE.d === need && unE.rev === eatE.id && JSON.stringify(unE.lots) === JSON.stringify(eatE.lots.map(([l, g, e, i]) => [l, -g, e, i])), 'отмена: обратная запись со ссылкой на отменённую и теми же партиями');
   a.ok(await lots('chicken') === JSON.stringify(P2.slice().sort((x, y) => x[2] < y[2] ? -1 : 1)) || JSON.stringify(JSON.parse(await lots('chicken')).sort()) === JSON.stringify(P2.slice().sort()), 'партии вернулись с прежними ID и сроками');
   a.ok(await a.ev(`${LOG}.some(e=>e.id==="${eatE.id}")`), 'запись «Съел» осталась в журнале');
   // отмена через плашку «Отменить»: данные как были, журнал не теряет записей
