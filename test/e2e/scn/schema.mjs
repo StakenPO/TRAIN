@@ -10,7 +10,8 @@ export default async a => {
   a.log('шаг 1');
   await a.go(); await a.ev(`localStorage.clear(); localStorage.setItem("ration_v2", ${JSON.stringify(SEED)})`); await a.go();
   const snaps1 = await a.ev(lsSnaps);
-  a.ok(snaps1.length === 1 && /schema1_/.test(snaps1[0]), `копия перед обновлением: ${snaps1}`);
+  const SCH = await a.ev("SCHEMA");
+  a.ok(snaps1.length === 1 && snaps1[0].includes("schema" + SCH + "_"), `копия перед обновлением: ${snaps1}`);
   a.ok(await a.ev(`JSON.parse(localStorage.getItem(${JSON.stringify(snaps1[0])})).data===${JSON.stringify(SEED)}`), 'копия до обновления должна совпадать с данными байт в байт');
   a.ok(await a.ev('Object.values(ROOT.accounts).every(x=>x.state.schema===SCHEMA)'), 'все аккаунты на текущей схеме');
   a.ok(await a.ev('JSON.parse(localStorage.getItem("ration_v2")).accounts[ROOT.active].state.schema===SCHEMA'), 'обновлённые данные сохранены');
@@ -59,7 +60,7 @@ export default async a => {
   await a.ev(`localStorage.clear(); localStorage.setItem("ration_v2", ${JSON.stringify(SEED)})`); await a.go();
   await a.ev(`(()=>{const id="a2test"; ROOT.accounts[id]={name:"Друг",state:fix(blankState())}; ROOT.accounts[id].state.weights=[{date:"2026-12-01",w:70}]; delete ROOT.accounts[id].state.onboard; commit(false)})()`);
   const all = JSON.parse(await a.ev('exportText("all")')), one = JSON.parse(await a.ev('exportText("one")'));
-  a.ok(all.v === 3 && all.schema === 1 && all.scope === 'all' && Object.keys(all.root.accounts).length === 2, 'копия «все аккаунты»: формат v3 и оба аккаунта');
+  a.ok(all.v === 3 && all.schema === SCH && all.scope === 'all' && Object.keys(all.root.accounts).length === 2, 'копия «все аккаунты»: формат v3 и оба аккаунта');
   a.ok(one.scope === 'one' && Object.keys(one.root.accounts).length === 1 && Object.keys(one.root.accounts)[0] === await a.ev('ROOT.active'), 'копия «только этот аккаунт»: один текущий');
   const before = await a.ev('JSON.stringify(ROOT.accounts)');
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(JSON.stringify(all))}); document.querySelector("#bkMsg [data-act=bkok]").click()})()`); await a.sleep(300);

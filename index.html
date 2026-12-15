@@ -396,6 +396,8 @@ input[type=number]{-moz-appearance:textfield}
 .dm-s{font-size:0.764706rem;color:var(--muted)}.dm-pl{display:flex;gap:6px;flex-wrap:wrap}
 .dmm .ing{font-size:0.764706rem;color:var(--muted);line-height:1.4}.dm-a{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
 .dmbar{display:flex;flex-direction:column;gap:12px}.meal .dm-pl{padding:0 16px 8px}
+.dup-list,.dup-list .prow,.dup-t{flex-shrink:0}.dup-t{margin:10px 0}.dup-r{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line,rgba(127,127,127,.2));font-size:14px}
+.dup-r .dup-l{grid-column:1/-1;font-size:12px;opacity:.7}.dup-r.bad .dup-l{color:var(--warn,#b45309);opacity:1;font-weight:600}.dup-h{border-top:0;font-weight:600}.dup-h .dup-l{display:none}
 .seg.chf{margin-top:8px}.seg.chf button{white-space:nowrap;padding-inline:4px}
 .amt{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.2;text-align:right}
 .amt small{font-size:0.705882rem;font-weight:500;color:var(--muted)}
@@ -1045,6 +1047,7 @@ img{max-width:100%}
 </div>
 
 <script src="menu.js"></script>
+<script src="products.js"></script>
 <script>
 /* ---------- Стартовый шаблон (ваш текущий план) ---------- */
 const DEFAULT = {
@@ -1166,7 +1169,8 @@ const RECIPES={
   {id:"d_bowl",name:"Боул с фаршем",items:[["c_beef5",180],["c_beans",200],["rice",30]],tip:"Фарш с фасолью и паприкой, как чили."},
   {id:"d_omelet",name:"Омлет на ужин",items:[["egg",240],["bread",50],["c_skyr",150]],tip:"Быстрый ужин, когда нет сил готовить."}]
 };
-const findOwn=cid=>S.products.find(p=>p.id===cid||p.catId===cid);
+// свой продукт по его ID или по ID справочника; старые ID (после объединения) ведут на новый — см. products.js
+const findOwn=cid=>PRODUCTS.ownOrCat(S,cid);
 /* ---------- Не покупаю ---------- */
 // Жидкий белок → целые яйца; белок, которого не хватило, добираем скиром или кварком. Один раз на аккаунт.
 const isEW=p=>!!p&&(p.id==="c_eggwhite"||p.catId==="c_eggwhite"||/eiklar|белок жидк|жидкий (яичный )?белок/i.test(p.name||""));
@@ -1253,14 +1257,32 @@ function fix(s){ // защитить от неполных или старых �
   s.v=1; return s;
 }
 /* ---------- Версия схемы данных и миграции ----------
-   state.schema — версия данных аккаунта. Миграция n→n+1 только дописывает поля, старые не трогает:
-   прежняя версия приложения такие данные открывает (лишние поля она не замечает).
+   state.schema — версия данных аккаунта. Миграция n→n+1 не меняет формат записей: прежняя версия приложения
+   такие данные открывает (лишние поля она не замечает).
    Миграция идёт на копии; после неё проверяется, что ничего не потерялось. Не сошлось — данные остаются прежними. */
-const SCHEMA=1;
+const SCHEMA=2;
 const MIGS={
   // 0 → 1: данные до появления номера схемы. Всё нужное уже дописывает fix(), здесь только номер версии
-  1:{up:s=>s}
+  1:{up:s=>s},
+  // 1 → 2: один продукт — один ID (products.js). Свой ID продукта справочника → ID справочника, полные дубли объединяются,
+  // старые ID — в s.alias. Число продуктов и ключи запасов меняются, поэтому вместо общих счётчиков — свои проверки:
+  // остатки, сроки и журнал по каждому продукту, КБЖУ каждого набора, битые ссылки, таблица старых ID, старые ID нигде не остались
+  2:{changes:["products","stock"],up:s=>catalogMig(s)}
 };
+function catalogMig(s){const s0=clone(s), rep=PRODUCTS.canonicalize(s,CATALOG);
+  if(!rep.merged.length&&!rep.renamed.length) return s;
+  const map=id=>PRODUCTS.canon(s,id), err=[];
+  if(JSON.stringify(PRODUCTS.stockFacts(s))!==JSON.stringify(PRODUCTS.stockFacts(s0,map))) err.push("запасы");
+  const a=PRODUCTS.itemFacts(s0,CATALOG), b=PRODUCTS.itemFacts(s,CATALOG);
+  if(Object.keys(a).some(k=>!b[k]||Math.abs(a[k][0]-b[k][0])>0.5||Math.abs(a[k][1]-b[k][1])>0.1)) err.push("КБЖУ рациона");
+  if(PRODUCTS.unresolved(s,CATALOG).length>PRODUCTS.unresolved(s0,CATALOG).length) err.push("ссылки на продукты");
+  const al=PRODUCTS.checkAlias(s,CATALOG); if(al.length) err.push("старые ID: "+al[0]);
+  const old=rep.merged.map(x=>x.drop).concat(rep.renamed.map(x=>x.from)).filter(PRODUCTS.isTok); if(PRODUCTS.findIds(s,old).length) err.push("остались старые ID");
+  if(err.length) throw new Error("каталог продуктов: "+err.join(", "));
+  const t=Date.now(); s.prodMig={t,renamed:rep.renamed,merged:rep.merged.map(x=>({keep:x.keep,drop:x.drop,name:x.name}))};
+  // автообъединения можно разделить на экране «Возможные дубли», пока затронутые записи не менялись
+  s.prodUndo=rep.merged.map(x=>Object.assign({auto:true},x.undo,{t})).slice(-PROD_UNDO_N); return s}
+const PROD_UNDO_N=10;
 // Что не должно пропасть при миграции: число записей и остатки продуктов
 function stateFacts(s){const n=v=>Array.isArray(v)?v.length:v&&typeof v==="object"?Object.keys(v).length:0, st=(s.stock&&s.stock.items)||{};
   return {products:n(s.products),slots:n(s.slots),variants:(s.slots||[]).reduce((a,x)=>a+n(x&&x.variants),0),dishes:n(s.dishes),weights:n(s.weights),
@@ -1340,6 +1362,7 @@ async function connect(){
     dbRef=db.doc("data/users/"+id+"/state");
     const snap=await dbRef.get();
     const remote=snap.exists?snap.data():null;
+    if(remote&&rootSchema(remote)<SCHEMA) snapSave("schema"+SCHEMA,JSON.stringify(remote),{from:rootSchema(remote),to:SCHEMA,src:"cloud"});
     const r=remote?fixRoot(clone(remote)):null;
     if(r&&(r.updatedAt||0)>=(ROOT.updatedAt||0)){useRoot(r); saveLocal(); render(); setSync("saved")}
     else {await dbRef.set(clone(ROOT)); setSync("saved")}
@@ -1347,7 +1370,7 @@ async function connect(){
 }
 
 /* ---------- Расчёты ---------- */
-const P=id=>S.products.find(p=>p.id===id);
+const P=id=>PRODUCTS.own(S,id);
 function mac(it){const p=P(it.pid); if(!p) return Z(); const k=it.g/100; return [p.kcal*k,p.p*k,p.f*k,p.c*k]}
 function sumItems(items){return items.reduce((a,it)=>add(a,mac(it)),Z())}
 function vIdx(slot,d){const i=(S.schedule[d]||{})[slot.key]||0;return Math.min(i,slot.variants.length-1)}
@@ -1559,7 +1582,7 @@ function viewProducts(){
   const used=new Set(); S.slots.forEach(s=>s.variants.forEach(v=>v.items.forEach(it=>used.add(it.pid))));
   const hid=q=>pQ&&!q.includes(pQ.trim().toLowerCase())?" hidden":"";
   let h=`<header class="toprow"><div><div class="eyebrow">КБЖУ на 100 г</div><h1>Продукты</h1></div><div class="hdr-acts"><button class="hbtn" data-act="newprod" aria-label="Новый продукт"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>
-  ${leadHtml("Справочник: что в каком продукте. Сколько чего есть у вас — во вкладке «Дома».")}
+  ${leadHtml("Справочник: что в каком продукте. Сколько чего есть у вас — во вкладке «Дома».")}${dupEntry()}
   <div class="field search"><input id="prodQ" type="search" placeholder="Поиск продукта" aria-label="Поиск продукта" autocomplete="off" value="${esc(pQ)}"></div><div id="prodList">`;
   const groups={}; S.products.forEach(p=>{(groups[catOfP(p)]=groups[catOfP(p)]||[]).push({own:p})});
   CATALOG.filter(c=>!haveCat(c)).forEach(c=>{(groups[c.cat]=groups[c.cat]||[]).push({cat:c})});
@@ -1572,6 +1595,59 @@ function viewProducts(){
   <p class="note tip">Цифры справочника средние: нажмите «Добавить», и продукт станет вашим, тогда КБЖУ можно поправить по своей упаковке. Продукты из блюд добавляются сами, когда ставите блюдо в рацион.</p>`;
   return h;
 }
+
+/* ---------- Возможные дубли продуктов (products.js) ----------
+   Автоматически при обновлении объединяются только полные дубли. Здесь — всё неоднозначное: пользователь сам решает,
+   объединять ли, и видит каждое расхождение. Объединение можно разделить обратно, пока затронутые записи не менялись. */
+const DUP_WHY={same:"Один и тот же продукт справочника",code:"Одинаковый штрихкод",name:"Одинаковое название",link:"Похож на продукт справочника"};
+const dupList=()=>PRODUCTS.findDups(S,CATALOG);
+function dupEntry(){const n=dupList().length, u=(S.prodUndo||[]).length; if(!n&&!u) return "";
+  return `<button class="btn block" data-act="dup_open">${n?`Возможные дубли: ${n}`:"Объединённые продукты"}</button>`}
+const pName=id=>{const p=P(id); if(p) return ruOf(p); const c=CATALOG.find(c=>c.id===id); return c?ruOf(c)+" (справочник)":id};
+const dupKey=(a,b)=>[a,b].sort().join("|");
+function sheetDups(msg){const L=dupList(), U=S.prodUndo||[];
+  const pairs=L.map(d=>`<button class="prow" data-act="dup_pair" data-a="${esc(d.a)}" data-b="${esc(d.b)}"><span class="w"><span class="n">${esc(pName(d.a))} и ${esc(pName(d.b))}</span><span class="h">${DUP_WHY[d.kind]}${d.block?" · объединить нельзя":d.conflicts.length?` · расхождений: ${d.conflicts.length}`:" · без расхождений"}</span></span><span class="chev" aria-hidden="true"></span></button>`).join("");
+  const done=U.map((u,i)=>{const d=new Date(u.t); return `<div class="row frow" style="cursor:default"><span class="w"><span class="n">${esc(u.names[0])} ← ${esc(u.names[1])}</span><span class="h">${u.auto?"при обновлении, ":""}${d.getDate()} ${MONTHS[d.getMonth()]}</span></span><button class="btn" data-act="dup_undo" data-i="${i}">Разделить</button></div>`}).reverse().join("");
+  openSheet("Возможные дубли",`${msg||""}<div class="note">Похожие продукты не объединяются сами: вдруг это разные упаковки или вкусы. Откройте пару, сравните и решите.</div>
+    ${pairs?`<section class="card cells dup-list">${pairs}</section>`:`<div class="empty">Похожих продуктов нет</div>`}
+    ${done?`<div class="grp">Объединённые</div><div class="note">Разделить можно, пока у этих продуктов не менялись запасы, рацион и покупки.</div><div class="list">${done}</div>`:""}<div id="dupMsg"></div>`)}
+// что останется после объединения: значения главного, недостающее — от второго
+function dupPlan(a,b,main){const CI=CATALOG.find(c=>c.id===a)&&!P(a);
+  if(CI) return {keep:a,drop:b,main:b,link:true};
+  const [keep,drop]=PRODUCTS.keepOf(S,a,b,CATALOG); return {keep,drop,main:main||keep,link:false}}
+function sheetDupPair(){const x=ctx.dup; if(!x) return; const pl=dupPlan(x.a,x.b,x.main);
+  const A=pl.link?CATALOG.find(c=>c.id===pl.keep):P(pl.main), B=pl.link?P(pl.drop):P(pl.main===pl.keep?pl.drop:pl.keep);
+  const L=dupList().find(d=>dupKey(d.a,d.b)===dupKey(x.a,x.b)); if(!L){sheetDups(); return}
+  const cf=new Set(L.conflicts.map(c=>c.f)), st=id=>ST().items[id], pr=p=>p&&p.price&&num(p.price.g)>0?(num(p.price.eur)/num(p.price.g)*1000).toFixed(2).replace(".",",")+" €/кг":"—";
+  const val=(p,f)=>{if(!p) return "—"; const s=st(p.id);
+    return f==="name"?esc(ruOf(p)):f==="mac"?`${r(p.kcal)} ккал · Б ${p.p} · Ж ${p.f} · У ${p.c}`:f==="piece"?(p.pieceG?`1 ${esc(p.pieceName||"шт")} = ${p.pieceG} г`:"—"):f==="packG"?(p.packG?p.packG+" г":"—")
+      :f==="price"?pr(p):f==="code"?(PRODUCTS.codesOf(p).join(", ")||"—"):f==="stock"?(s?`${stAmt(p,num(s.g))}${s.exp?", до "+dateTxt(s.exp):""}`:"нет"):f==="used"?String(PRODUCTS.refs(S).filter(r=>r.id===p.id).length):""};
+  const rows=[["name","Название",["name"]],["mac","КБЖУ на 100 г",["kcal","p","f","c"]],["piece","Штучный вес",["pieceG","pieceName"]],["packG","Вес упаковки",["packG"]],["price","Своя цена",["price"]],["code","Штрихкод",["code"]],["stock","Дома",["exp","min","cat"]],["used","Где используется (мест)",[]]];
+  const tbl=rows.map(([f,l,fs])=>{const bad=fs.some(k=>cf.has(k)); return `<div class="dup-r${bad?" bad":""}"><span class="dup-l">${l}${bad?" · расходится":""}</span><span>${val(A,f)}</span><span>${val(B,f)}</span></div>`}).join("");
+  const seg=pl.link?"":`<div class="flabel">Чьи значения оставить</div><div class="seg" data-seg="dupmain"><button data-act="dup_main" data-v="${esc(pl.keep)}" aria-pressed="${pl.main===pl.keep}">${esc(pName(pl.keep))}</button><button data-act="dup_main" data-v="${esc(pl.drop)}" aria-pressed="${pl.main===pl.drop}">${esc(pName(pl.drop))}</button></div>`;
+  const sum=st(pl.keep)||st(pl.drop)?`Дома будет ${stAmt(A,num((st(pl.keep)||{}).g)+num((st(pl.drop)||{}).g))}${cf.has("exp")?", срок — ближайший из двух":""}. `:"";
+  openSheet("Сравнить продукты",`<div class="note">${DUP_WHY[L.kind]}.${pl.link?" Ваши название и КБЖУ останутся, продукт привяжется к справочнику: его будут находить блюда из базы и цены.":""}</div>
+    ${L.block?`<div class="hint warn">${esc(L.block)}: их нельзя объединить.</div>`:seg}
+    <div class="dup-t"><div class="dup-r dup-h"><span class="dup-l"></span><span>${pl.link?"Справочник":"Останется"}</span><span>${pl.link?"Ваш":"Второй"}</span></div>${tbl}</div>
+    ${L.block?"":`<div class="note">${pl.link?"":`${sum}Чего нет у первого, возьмётся у второго; штрихкоды объединятся; цена — самая свежая. Второй продукт целиком сохранится в истории продукта. `}Ссылки в рационе, блюдах, запасах, покупках и чеках перейдут на один продукт. Разделить обратно можно в этом же списке.</div>
+    <button class="btn primary block" data-act="dup_merge">Объединить</button>`}
+    <button class="btn block" data-act="dup_nd">Это разные продукты</button><button class="btn block" data-act="dup_open">Назад к списку</button><div id="dupMsg"></div>`)}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="dup_open"){ctx={}; sheetDups(); return}
+  if(a==="dup_pair"){ctx={dup:{a:b.dataset.a,b:b.dataset.b,main:null}}; sheetDupPair(); return}
+  if(a==="dup_main"&&ctx.dup){ctx.dup.main=b.dataset.v; sheetDupPair(); return}
+  if(a==="dup_nd"&&ctx.dup){S.prodNotDup=(S.prodNotDup||[]).concat([[ctx.dup.a,ctx.dup.b]]); ctx={}; commit(); sheetDups(`<div class="hint">Запомнил: это разные продукты.</div>`); return}
+  if(a==="dup_merge"&&ctx.dup){const pl=dupPlan(ctx.dup.a,ctx.dup.b,ctx.dup.main);
+    snapSave("merge",JSON.stringify(ROOT));
+    let u; try{u=PRODUCTS.merge(S,pl.keep,pl.drop,CATALOG,{main:pl.main})}catch(er){document.getElementById("dupMsg").innerHTML=`<div class="hint warn">${esc(er.message)}</div>`; return}
+    S.prodUndo=(S.prodUndo||[]).concat([u]).slice(-PROD_UNDO_N); ctx={}; commit();
+    sheetDups(`<div class="hint">Объединено: «${esc(u.names[0])}». Разделить можно ниже.</div>`); return}
+  if(a==="dup_undo"){const L=S.prodUndo||[], i=+b.dataset.i, u=L[i]; if(!u) return; const bad=PRODUCTS.undoCheck(S,u);
+    if(bad.length){const where=[...new Set(bad.map(p=>({products:"сам продукт",stock:"запасы",slots:"рацион",dishes:"свои блюда",shop:"покупки",dayMenus:"меню на дни",extras:"еда вне плана",rcMap:"чеки",alias:"старые ID",mplan:"план из запасов",mtpl:"шаблоны"})[p.split(".")[0]]||"другие записи"))].join(", ");
+      document.getElementById("dupMsg").innerHTML=`<div class="hint warn">После объединения менялись: ${esc(where)}. Разделить без потери этих изменений нельзя. Вернуть всё как было до объединения можно в «Профиль → Резервная копия → Копии на телефоне» (всё внесённое после пропадёт).</div>`; return}
+    PRODUCTS.undo(S,u); L.splice(i,1); commit(); sheetDups(`<div class="hint">Разделено: «${esc(u.names[0])}» и «${esc(u.names[1])}» снова отдельно.</div>`); return}
+});
 
 /* ---------- Блюда: общая база ---------- */
 function dbSig(name,items){return (name+" "+items.map(([cid])=>{const p=srcOf(cid); return p?p.name+" "+deOf(p):""}).join(" ")).toLowerCase()}
@@ -2053,7 +2129,7 @@ function backupCard(){
     <div id="bkMsg"></div></section>${snapCard()}`;
 }
 function snapCard(){const L=snapList(); if(!L.length&&!migFail.length) return "";
-  const W={schema:"Перед обновлением данных до новой версии",import:"Перед загрузкой резервной копии",dishdb:"Перед переходом на общую базу блюд"};
+  const W={schema:"Перед обновлением данных до новой версии",import:"Перед загрузкой резервной копии",dishdb:"Перед переходом на общую базу блюд",merge:"Перед объединением продуктов"};
   return `<section class="card"><h2>Копии на телефоне</h2>${migFail.length?`<div class="hint warn">Не удалось обновить данные: ${esc(migFail.join("; "))}. Эти данные остались как были и работают по-старому. Сохраните резервную копию.</div>`:""}
     <div class="note">Приложение само сохраняет данные перед обновлением и перед загрузкой копии. Если что-то пропало, верните их. Всё, что внесено после, при этом заменится.</div>
     <div class="list">${L.map(x=>{const d=new Date(x.t); return `<div class="row frow" style="cursor:default"><span class="w"><span class="n">${W[(x.kind||"").replace(/\d+$/,"")]||"Копия"}</span><span class="h">${d.getDate()} ${MONTHS[d.getMonth()]}, ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}</span></span><button class="btn" data-act="snap_ask" data-k="${esc(x.key)}">Вернуть</button></div>`}).join("")}</div><div id="snapMsg"></div></section>`}
@@ -2182,6 +2258,7 @@ function sheetProduct(id){
       <div class="field"><label for="pfPg">Вес 1 шт/пачки, г</label><input id="pfPg" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.pieceG||"")}" placeholder="необязательно"></div>
       <div class="field"><label for="pfPn">Как называть</label><input id="pfPn" value="${esc(p.pieceName||"")}" placeholder="шт, пачка…"></div>
     </div>
+    ${id&&(PRODUCTS.codesOf(p).length>1||(p.merged||[]).length)?`<div class="note">${PRODUCTS.codesOf(p).length>1?`Штрихкоды: ${esc(PRODUCTS.codesOf(p).join(", "))}. `:""}${(p.merged||[]).length?`Объединён с: ${p.merged.map(m=>`«${esc(m.name)}» (${r(m.kcal)} ккал)`).join(", ")}.`:""}</div>`:""}
     <span class="flabel">Цена</span>${priceFields(p,"pf")}
     <div id="pfCheck" class="note"></div>
     <button class="btn primary block" data-act="saveprod">Сохранить</button>
@@ -3254,7 +3331,7 @@ const r1=x=>x==null||x===""?"":String(Math.round(num(x)*10)/10);
 async function fillFromCode(code){
   code=String(code||"").replace(/\D/g,""); if(code.length<8){scanMsg("Код слишком короткий: нужно 8-13 цифр под штрихкодом.",true); return}
   const c=document.getElementById("pfCode"); if(c) c.value=code;
-  const dup=S.products.find(p=>p.code===code&&p.id!==ctx.pidEdit); if(dup){scanMsg(`Этот продукт уже есть: «${dup.name}».`,true); return}
+  const dup=S.products.find(p=>PRODUCTS.codesOf(p).includes(code)&&p.id!==ctx.pidEdit); if(dup){scanMsg(`Этот продукт уже есть: «${dup.name}».`,true); return}
   if(!STANDALONE){scanMsg("Поиск по штрихкоду работает в версии приложения без Claude (на GitHub). Здесь впишите КБЖУ вручную.",true); return}
   scanMsg("Ищу продукт в базе…");
   try{
@@ -4346,7 +4423,7 @@ document.addEventListener("click",e=>{
     else if(back){ctx={s:back.s,i:back.i,mode:back.mode}; sheetOptions(id)} else closeSheet();
     return}
   if(a==="delprod"){document.getElementById("delConfirm").innerHTML=`<div class="hint warn">Продукт пропадёт из списка и из всех приёмов пищи.</div><button class="btn danger block" data-act="delok">Да, удалить</button>`; return}
-  if(a==="delok"){const id=ctx.pidEdit; S.dishes.forEach(ds=>ds.items=ds.items.filter(it=>it.pid!==id)); S.products=S.products.filter(p=>p.id!==id); S.slots.forEach(s=>s.variants.forEach(v=>v.items=v.items.filter(it=>it.pid!==id))); closeSheet(); commit(); return}
+  if(a==="delok"){const id=ctx.pidEdit; S.dishes.forEach(ds=>ds.items=ds.items.filter(it=>it.pid!==id)); S.products=S.products.filter(p=>p.id!==id); if(S.alias) Object.keys(S.alias).forEach(k=>{if(S.alias[k]===id) delete S.alias[k]}); S.slots.forEach(s=>s.variants.forEach(v=>v.items=v.items.filter(it=>it.pid!==id))); closeSheet(); commit(); return}
   if(a==="seg"&&b.dataset.k==="goal"&&S.profile.goal!==b.dataset.v){switchGoal(b.dataset.v); commit(); return}
   if(a==="planregen"){document.getElementById("regenBox").innerHTML=`<div class="hint warn">Собрать план «${GOALS[S.planGoal]}» заново из готового меню? Ваши изменения в этом плане пропадут, планы других целей не тронутся.</div><button class="btn danger block" data-act="planregenok">Да, собрать заново</button>`; return}
   if(a==="planregenok"){buildGoalPlan(S.planGoal); commit(); return}
@@ -4840,7 +4917,7 @@ function sheetStockScan(){
 }
 async function stScanCode(code){
   code=String(code||"").replace(/\D/g,""); if(code.length<8){scanMsg("Код слишком короткий: нужно 8–13 цифр под штрихкодом.",true); return}
-  const own=S.products.find(p=>p.code===code); if(own){sheetStock(own.id,true); return}
+  const own=S.products.find(p=>PRODUCTS.codesOf(p).includes(code)); if(own){sheetStock(own.id,true); return}
   if(!STANDALONE){scanMsg("Поиск по штрихкоду работает в версии приложения на GitHub.",true); return}
   scanMsg("Ищу продукт в базе…");
   let x=null; try{x=await lookupBarcode(code)}catch(e){}

@@ -1,10 +1,14 @@
 // Usage: node drv.mjs <root> <outdir> <scenario.mjs> [dark]
+// ALT_ROOT (необязательно): вторая сборка приложения по адресу /alt/ — тот же адрес сайта, общие данные браузера (для проверок совместимости)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { pathToFileURL } from 'node:url';
 const ROOT = path.resolve(process.argv[2]), OUT = process.argv[3], SCN = process.argv[4], DARK = process.argv[5] === 'dark';
 fs.mkdirSync(OUT, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/json', '.json':'application/json' };
-const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p === '/') p = '/index.html';
-  const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end() }
+const ALT = process.env.ALT_ROOT ? path.resolve(process.env.ALT_ROOT) : null;
+const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); let base = ROOT;
+  if (ALT && p.startsWith('/alt/')) { base = ALT; p = p.slice(4) }
+  if (p === '/') p = '/index.html';
+  const f = path.join(base, p); if (!f.startsWith(base) || !fs.existsSync(f)) { r.writeHead(404); return r.end() }
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r) });
 const PORT = 5400 + Math.floor(Math.random()*500), DPORT = 9400 + Math.floor(Math.random()*500);
 await new Promise(res => srv.listen(PORT, '127.0.0.1', res));
@@ -27,7 +31,7 @@ await send('Runtime.enable');
 const URL0 = `http://127.0.0.1:${PORT}/`;
 const api = {
   ev, send, sleep, errs, URL0,
-  async go(){ await send('Page.navigate', { url: URL0 }); await sleep(1500) },
+  async go(p){ await send('Page.navigate', { url: URL0 + (p || '') }); await sleep(1500) },
   async click(sel){ const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) return false; e.click(); return true})()`); if(!ok) throw new Error('no element '+sel); await sleep(350) },
   async type(sel, v){ await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); e.value=${JSON.stringify(v)}; e.dispatchEvent(new Event('input',{bubbles:true}))})()`) },
   async shot(name, full=true){ const h = full ? await ev('Math.min(Math.max(document.documentElement.scrollHeight,844),2400)') : 844;
