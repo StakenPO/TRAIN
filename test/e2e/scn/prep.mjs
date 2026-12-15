@@ -3,7 +3,7 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   await a.ev(`(()=>{ST().items={}; const put=(c,g)=>{const id=P(c)?c:ensureProd(c); stSet(id,g,"t")};
     put("chicken",2000); put("rice",1000); put("c_broccoli",750); put("oil",900); put("c_basmati",1000); commit()})()`);
   await a.ev('mode="food";tab="dishes";dbMeal="prep";render()'); await a.sleep(300);
-  a.log('count', await a.ev('document.querySelectorAll(".dcard").length'), await a.ev('document.querySelectorAll(".grp")[1]?.innerText||document.querySelector(".grp").innerText'));
+  a.log('count', await a.ev('document.querySelectorAll(".dcard").length'), await a.ev('document.querySelector(".rhead h2").innerText'));
   a.log('top', await a.ev('[...document.querySelectorAll(".dcard")].slice(0,3).map(c=>c.querySelector(".ttl").innerText+" ["+c.querySelector(".dfoot").innerText.replace(/\\n/g," ")+"]").join(" ; ")'));
   await a.shot('prep_list', false);
   await a.ev('document.querySelector(".dcard").click()'); await a.sleep(300);

@@ -76,8 +76,8 @@ function tagsOf(rec,o){const m=macros(rec,o.prod), ids=rec.items.map(([id])=>o.i
   if(ids.length&&ids.every(id=>o.known(id)&&!o.meat.includes(id)&&!o.fish.includes(id))) out.push("nomeat");
   if(rec.bulk>0||rec.prep) out.push("batch");
   return out}
-// отбор по каталогу. rows: [{rec, mac:[к,б,ж,у], tags, text (для поиска, строчными), home (хватает дома), fav}]; порядок сохраняется
-// q: {q, cat, m (b|m|s), tags:[…] — нужны все, maxT, minP, maxK, home, fav, own}
+// отбор по каталогу. rows: [{rec, mac:[к,б,ж,у], tags, text (для поиска, строчными), home (хватает дома), miss (скольких продуктов не хватает; null — неизвестно), fav}]; порядок сохраняется
+// q: {q, cat, m (b|m|s), tags:[…] — нужны все, maxT, minP, maxK, maxF, maxC, home, missMax, prep, fav, own}
 function filter(rows,q){q=q||{}; const W=String(q.q||"").toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(x=>{const c=x.rec;
     if(W.length&&!W.every(w=>x.text.includes(w))) return false;
@@ -87,6 +87,10 @@ function filter(rows,q){q=q||{}; const W=String(q.q||"").toLowerCase().split(/\s
     if(num(q.maxT)>0&&c.t>num(q.maxT)) return false;
     if(num(q.minP)>0&&x.mac[1]<num(q.minP)) return false;
     if(num(q.maxK)>0&&x.mac[0]>num(q.maxK)) return false;
+    if(num(q.maxF)>0&&x.mac[2]>num(q.maxF)) return false;
+    if(num(q.maxC)>0&&x.mac[3]>num(q.maxC)) return false;
+    if(q.missMax!=null&&(x.miss==null||x.miss>q.missMax)) return false;
+    if(q.prep&&!c.prep) return false;
     return !(q.home&&!x.home||q.fav&&!x.fav||q.own&&c.src!=="own")})}
 
 /* ---------- Дубли (только отчёт) ---------- */

@@ -22,8 +22,8 @@ export default async a => {
   a.ok(await a.ev(`!JSON.stringify(buildPlan(3,false)).includes("lb_")`), 'собранный план на 3 дня — без библиотеки');
 
   // 3. Каталог и поиск
-  await a.ev('(()=>{mode="food";tab="dishes";dbMeal="all";dbQ="";render()})()');
-  a.ok(await a.ev('document.querySelectorAll("[data-act=db_open]").length===ALLDB.filter(dishOk).length'), 'в «Блюдах» — вся база и библиотека');
+  await a.ev('(()=>{mode="food";tab="dishes";dbMeal="all";dbQ="";LB=LB0();lbLim=999;render()})()');
+  a.ok(await a.ev('document.querySelectorAll(\'.dcard:not([data-id^="my:"])[data-act=db_open]\').length===ALLDB.filter(dishOk).length'), 'в «Блюдах» — вся база и библиотека');
   await a.click(`[data-act=db_open][data-id="${ID}"]`); await a.sleep(150);
   a.ok(/Индейка с фасолью/.test(await a.ev('document.querySelector("#sheet").innerText')), 'карточка рецепта открывается'); await a.shot('card', false);
   await ACT('cook_db', { id: ID }); await a.sleep(100);

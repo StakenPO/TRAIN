@@ -26,5 +26,5 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   a.log('eat basmati', b0, '->', await a.ev('stG(ownId("c_basmati"))'));
   // счётчик в списке
   await a.ev('mode="food";tab="dishes";dbMeal="prep";render()'); await a.sleep(200);
-  a.log('list', await a.ev('document.querySelector(".grp:last-of-type")?.innerText'), await a.ev('[...document.querySelectorAll(".dcard")].slice(0,5).map(c=>c.querySelector(".ttl").innerText+" ["+c.querySelector(".dfoot span:last-child").innerText+"]").join(" ; ")'));
+  a.log('list', await a.ev('document.querySelector(".rhead h2").innerText'), await a.ev('[...document.querySelectorAll(".dcard")].slice(0,5).map(c=>c.querySelector(".ttl").innerText+" ["+c.querySelector(".dfoot span:last-child").innerText+"]").join(" ; ")'));
 };

@@ -1,9 +1,11 @@
 // Работа без интернета. Страница берётся из сети, если она есть (так обновления видны сразу),
 // иначе из сохранённой копии. При обновлении файлов поменяйте номер версии.
-const CACHE="racion-v56";
+const CACHE="racion-v57";
+// Фото рецептов — в своём кэше: он не зависит от версии, и после обновления фото не скачиваются заново (то же имя в index.html)
+const IMG="racion-img-v1";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js","./menu.js","./products.js","./recipes.js","./stock.js","./prep.js","./library.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"}))))); self.skipWaiting()});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim()});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==IMG).map(k=>caches.delete(k))))); self.clients.claim()});
 function timeout(ms){return new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),ms))}
 self.addEventListener("fetch",e=>{
   const req=e.request; if(req.method!=="GET") return;
@@ -17,6 +19,10 @@ self.addEventListener("fetch",e=>{
       try{const r=await Promise.race([fetch(req,{cache:"no-store"}),timeout(4000)]); if(r&&r.ok){c.put(key,r.clone())} return r}
       catch(err){return (await c.match(key))||(await c.match(req,{ignoreSearch:true}))||Response.error()}
     })());
+    return;
+  }
+  if(/\/img\/r\/[^/]+\.webp$/.test(path)){
+    e.respondWith(caches.open(IMG).then(async c=>(await c.match(req,{ignoreSearch:true}))||fetch(req).then(r=>{if(r&&r.ok) c.put(req,r.clone()); return r})));
     return;
   }
   e.respondWith(caches.open(CACHE).then(async c=>{
