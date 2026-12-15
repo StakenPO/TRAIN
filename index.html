@@ -1051,6 +1051,7 @@ img{max-width:100%}
 <script src="menu.js"></script>
 <script src="products.js"></script>
 <script src="recipes.js"></script>
+<script src="library.js"></script>
 <script src="stock.js"></script>
 <script src="prep.js"></script>
 <script>
@@ -1297,7 +1298,7 @@ const PROD_UNDO_N=10;
 function recipeMig(s){const s0=clone(s); if(!s.recMeta||typeof s.recMeta!=="object"||Array.isArray(s.recMeta)) s.recMeta={};
   const prod=st=>id=>PRODUCTS.own(st,id)||PRODUCTS.ownOrCat(st,id)||CATALOG.find(c=>c.id===PRODUCTS.canon(st,id)), err=[];
   if(JSON.stringify(RCP.facts(DISHDB,s0,prod(s0)))!==JSON.stringify(RCP.facts(DISHDB,s,prod(s)))) err.push("КБЖУ рецептов");
-  if(RCP.unresolved(DISHDB,s).length>RCP.unresolved(DISHDB,s0).length) err.push("ссылки на рецепты");
+  if(RCP.unresolved(ALLDB,s).length>RCP.unresolved(ALLDB,s0).length) err.push("ссылки на рецепты");
   if(RCP.missingProducts(DISHDB,s,prod(s)).length>RCP.missingProducts(DISHDB,s0,prod(s0)).length) err.push("продукты в рецептах");
   if(err.length) throw new Error("рецепты: "+err.join(", "));
   return s}
@@ -1737,13 +1738,13 @@ function viewDishDB(){
   const hid=q=>dbQ&&!q.includes(dbQ.trim().toLowerCase())?" hidden":"";
   const card=(act,id,name,m,ingr,pills,q)=>`<button class="opt dcard" data-act="${act}" data-id="${esc(id)}" data-q="${esc(q)}"${hid(q)}><span class="top"><span class="ttl">${esc(name)}</span><span class="dk num"><b>${r(m[0])}</b> ккал</span></span><span class="ing">${esc(ingr)}</span><span class="dfoot"><span class="mmac num"><b>Б ${r(m[1])}</b> · Ж ${r(m[2])} · У ${r(m[3])}</span><span>${pills}</span></span></button>`;
   const ingOf=items=>items.map(([cid])=>ruOf(srcOf(cid)).split(" (")[0]).join(", ");
-  let h=`<header class="toprow"><div><div class="eyebrow">${DISHDB.length+S.dishes.length} блюд</div><h1>Блюда</h1></div><div class="hdr-acts"><button class="hbtn" data-act="dnew" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>
+  let h=`<header class="toprow"><div><div class="eyebrow">${ALLDB.length+S.dishes.length} блюд</div><h1>Блюда</h1></div><div class="hdr-acts"><button class="hbtn" data-act="dnew" aria-label="Новое блюдо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${syncHtml()}</div></header>
   ${leadHtml("Все блюда в одном месте. Порция подгоняется под вашу норму, когда ставите блюдо в рацион.")}
   <div class="seg" data-seg="dbmeal">${[["all","Все"],["b","Завтрак"],["m","Обед/ужин"],["s","Перекус"],["prep","Meal prep"]].map(([k,l])=>`<button data-act="db_meal" data-v="${k}" aria-pressed="${dbMeal===k}">${l}</button>`).join("")}</div>
   <div class="field search"><input id="dbQ" type="search" placeholder="Поиск: блюдо или продукт" aria-label="Поиск блюда" autocomplete="off" value="${esc(dbQ)}"></div><div id="dbList">`;
   if(dbMeal==="prep") return h+viewPrepList(card,ingOf);
   if(S.dishes.length&&dbMeal==="all") h+=`<div class="grp">Мои блюда</div><div class="flist">${S.dishes.map(ds=>{const its=ds.items.map(it=>[it.pid,it.g]); return card("dedit",ds.id,ds.name,sumItems(ds.items),ingOf(its),`<span class="pill neutral">моё</span>`,dbSig(ds.name,its))}).join("")}</div>`;
-  const list=DISHDB.filter(ok).filter(dishOk);
+  const list=ALLDB.filter(ok).filter(dishOk);
   h+=`<div class="grp">${dbMeal==="all"?"База":"Из базы"} · ${list.length}</div><div class="flist">${list.map(d=>card("db_open",d.id,d.name,recMac(d),ingOf(d.items),`<span class="pill neutral">${d.t} мин · ${timeTxt(d.t)}</span>${d.bulk?` <span class="pill neutral">впрок</span>`:""}`,dbSig(d.name,d.items))).join("")}</div>`;
   h+=`</div><div class="empty" id="dbNone" hidden>Ничего не нашлось</div>
   <p class="note tip">Калории указаны на базовую порцию. Когда ставите блюдо в рацион, граммы пересчитываются под то, что осталось в дне.</p>`;
@@ -1885,9 +1886,9 @@ function dmAsLock(iso){const dm=DM(iso); return dm?Object.fromEntries(dm.meals.f
 // Найти рецепт для блюда в рационе: по id из базы, по своему блюду или по названию
 function cookInfo(v){
   const nm=String(v&&v.name||"").split(" · ")[0].trim().toLowerCase(), M=window.MENU||{};
-  const rec=(v.recipe&&DISHDB.find(d=>d.id===v.recipe))||DISHDB.find(d=>d.name.toLowerCase()===nm);
+  const rec=(v.recipe&&ALLDB.find(d=>d.id===v.recipe))||ALLDB.find(d=>d.name.toLowerCase()===nm);
   const own=(v.dish&&S.dishes.find(x=>x.id===v.dish))||S.dishes.find(x=>x.name.trim().toLowerCase()===nm);
-  const steps=rec?(M.STEPS||{})[rec.id]:own?String(own.steps||"").split("\n").map(x=>x.trim()).filter(Boolean):((M.STEPS_BY_NAME||{})[nm]||null);
+  const steps=rec?stepsOfDb(rec):own?String(own.steps||"").split("\n").map(x=>x.trim()).filter(Boolean):((M.STEPS_BY_NAME||{})[nm]||null);
   return {rec,own,steps:steps||[],t:rec?rec.t:0}}
 function sheetCook(title,items,info,note){
   const ing=items.map(([pid,g])=>{const p=P(pid)||srcOf(pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?nameHtml(p):"?"}</span></span><span class="r num">${p?amtHtml(p,g):r(g)+" г"}</span></div>`}).join("");
@@ -1932,7 +1933,7 @@ function viewDishEdit(){
     <div class="field"><label for="dName">Название</label><input id="dName" value="${esc(ds.name)}" placeholder="например, Картошка со скумбрией"></div>
     <div class="field"><label>Когда его есть</label><div class="seg" data-seg="dbmeal">${[["any","Любой"],["b","Завтрак"],["l","Обед/ужин"],["s","Перекус"]].map(([k,l])=>`<button data-act="dmeal" data-v="${k}" aria-pressed="${(ds.m||"any")===k}">${l}</button>`).join("")}</div></div>
     <div class="field"><label for="dTime">Готовить, минут</label><input id="dTime" type="number" inputmode="numeric" value="${esc(ds.t||20)}"></div>
-    ${(()=>{const mt=RCP.metaOf(S,ds.id), cg=ds.cookedG!==undefined?ds.cookedG:mt.cookedG, src=mt.base?RCP.find(DISHDB,S,mt.base):null;
+    ${(()=>{const mt=RCP.metaOf(S,ds.id), cg=ds.cookedG!==undefined?ds.cookedG:mt.cookedG, src=mt.base?RCP.find(ALLDB,S,mt.base):null;
       return `${src?`<div class="note">Своя версия блюда «${esc(src.name)}» из базы. Оригинал в базе не меняется.</div>`:""}<div class="field"><label for="dCooked">Вес готовой порции, г</label><input id="dCooked" type="text" inputmode="decimal" autocomplete="off" value="${cg?esc(cg):""}" placeholder="необязательно"></div>`})()}
     <span class="flabel">Состав на одну порцию (сырой или сухой вес)</span>
     <div class="list">${ds.items.map((it,i)=>{const p=P(it.pid); return `<div class="row" style="cursor:default"><span class="w"><span class="n">${p?esc(p.name):"Удалённый продукт"}</span><span class="h">${p?`${p.kcal} ккал · Б ${p.p} Ж ${p.f} У ${p.c} на 100 г`:""}</span></span><span class="ingr"><input class="dg" data-i="${i}" type="text" inputmode="decimal" autocomplete="off" value="${r(it.g)}" aria-label="Граммы"> г<button class="x" data-act="ddeli" data-i="${i}" aria-label="Убрать">✕</button></span></div>`}).join("")||`<div class="empty">Добавьте продукты</div>`}</div>
@@ -3227,11 +3228,18 @@ const DISHDB=(()=>{const out=[], seen=new Set();
   (window.MENU?MENU.DISHES:[]).forEach(d=>put({id:d.id,m:d.m,name:d.name,t:d.t,bulk:d.bulk,items:d.it,tip:"",prep:d.prep||null}));
   [RECIPES,BULK_MENU].forEach(M=>Object.entries(M).forEach(([key,list])=>list.forEach(rc=>put({id:rc.id,m:LEGACY_M[key]||"l",name:rc.name,t:((window.MENU&&MENU.OLD_T)||{})[rc.id]||20,bulk:0,items:rc.items,tip:rc.tip||"",old:true}))));
   return out})();
+/* Полный список базы: DISHDB + библиотека (library.js). DISHDB — то, из чего собираются меню, «Что приготовить» и рацион из запасов:
+   рецепты библиотеки туда не входят. Каталог, поиск и всё, что находит рецепт по ID, берут ALLDB */
+const ALLDB=(()=>{const L=window.LIBRARY; if(!L) return DISHDB; const ids=new Set(DISHDB.map(d=>d.id));
+  return DISHDB.concat(L.DISHES.filter(d=>!ids.has(d.id)).map(d=>RCP.libDish(d,L.PHOTOS[d.id])))})();
+const catOfRec=id=>{const L=window.LIBRARY, d=ALLDB.find(x=>x.id===id); return (d&&d.cat)||(L&&L.CAT_OF[id])||null};
+// шаги рецепта базы: у библиотеки — свои, у остальных — из menu.js
+const stepsOfDb=rec=>{const M=window.MENU||{}; return rec.steps||(M.STEPS||{})[rec.id]||null};
 const DMEAL={b:"Завтрак",l:"Обед или ужин",d:"Ужин или обед",s:"Перекус"};
 function dishFits(d,key){if(d.m==="any") return true; const known=Object.values(DSLOT).some(a=>a.includes(key)); return known?(DSLOT[d.m]||[]).includes(key):d.m==="l"||d.m==="d"}
 // Свои блюда в том же виде, что блюда базы: можно подбирать, подгонять и ставить в меню
 const ownRecs=()=>S.dishes.filter(ds=>ds.items.length).map(ds=>({id:"my:"+ds.id,own:true,dish:ds.id,m:ds.m||"any",name:ds.name,t:num(ds.t)||20,items:ds.items.map(it=>[it.pid,num(it.g)])}));
-const dishById=id=>DISHDB.find(x=>x.id===id)||ownRecs().find(x=>x.id===id)||(String(id).startsWith("hs:")?homeDishes().find(x=>x.id===id)||Object.keys(S.dayMenus||{}).flatMap(dmHsDishes).find(x=>x.id===id)||null:null);
+const dishById=id=>ALLDB.find(x=>x.id===id)||ownRecs().find(x=>x.id===id)||(String(id).startsWith("hs:")?homeDishes().find(x=>x.id===id)||Object.keys(S.dayMenus||{}).flatMap(dmHsDishes).find(x=>x.id===id)||null:null);
 const allDishes=()=>ownRecs().concat(DISHDB);
 function recipesFor(key){return allDishes().filter(d=>dishFits(d,key)&&dishOk(d))}
 const timeTxt=t=>t<=20?"быстро":t<=45?"средне":"долго";
@@ -4121,7 +4129,7 @@ function sheetSes(id){const s=sesById(id); if(!s) return; const today=isoToday()
     <button class="btn danger block" data-act="ses_del" data-id="${esc(s.id)}">${Dn.length?"Убрать неприготовленное":"Удалить готовку"}</button>
     <div class="note">Пока блюдо не приготовлено, его продукты отложены: «Что приготовить» их не предлагает, в покупках они учтены, а будущие порции уже занимают обеды и ужины после дня готовки.</div>`)}
 let spQ="";
-function sesPickList(id){const q=spQ.trim().toLowerCase(), all=DISHDB.filter(d=>d.prep).concat(ownRecs(),DISHDB.filter(d=>!d.prep));
+function sesPickList(id){const q=spQ.trim().toLowerCase(), all=ALLDB.filter(d=>d.prep).concat(ownRecs(),ALLDB.filter(d=>!d.prep));
   const L=all.filter(d=>!q||d.name.toLowerCase().includes(q)).slice(0,60);
   return L.map(d=>{const m=recMac(d), pc=prepCan(d,1); return `<button class="prow" data-act="ses_add" data-id="${esc(id)}" data-d="${esc(d.id)}"><span class="w"><span class="n">${esc(d.name)}</span><span class="h">${r(m[0])} ккал · Б ${r(m[1])} за порцию${pc.can>0?" · дома на "+pc.can:""}</span></span><span class="shi-r">+</span></button>`}).join("")||`<div class="empty">Ничего не нашлось</div>`}
 function sheetSesPick(id){const s=sesById(id); if(!s) return; spQ="";
@@ -4659,8 +4667,8 @@ document.addEventListener("click",e=>{
     putRec(ctx.s,rec); closeSheet(); commit(); return}
   if(a==="db_open"){sheetDbDish(b.dataset.id); return}
   // своя версия: новое своё блюдо со ссылкой на исходное; рецепт базы не меняется. Если версия уже есть — открыть её
-  if(a==="rc_ver"){const rec=RCP.find(DISHDB,S,b.dataset.id); if(!rec||rec.src==="own") return; let ds=RCP.versionsOf(S,rec.id).slice(-1)[0];
-    if(!ds){const M=window.MENU||{}, st=(M.STEPS||{})[rec.id]||(M.STEPS_BY_NAME||{})[rec.name.toLowerCase()]||[];
+  if(a==="rc_ver"){const rec=RCP.find(ALLDB,S,b.dataset.id); if(!rec||rec.src==="own") return; let ds=RCP.versionsOf(S,rec.id).slice(-1)[0];
+    if(!ds){const M=window.MENU||{}, st=stepsOfDb(rec)||(M.STEPS_BY_NAME||{})[rec.name.toLowerCase()]||[];
       const v=RCP.makeVersion(rec,"d"+Date.now().toString(36),cid=>ownId(cid)||ensureProd(cid),st.join("\n"));
       S.dishes.push(v.dish); S.recMeta=S.recMeta||{}; S.recMeta[v.dish.id]=v.meta; ds=v.dish; commit(false)}
     closeSheet(); mode="food"; tab="dishes"; editDish=clone(ds); dfit={si:slotGuess(),mode:"side",d:null}; render(); window.scrollTo(0,0); return}
@@ -5431,7 +5439,7 @@ function gsRun(){
   const mine=S.products.filter(p=>hit(pSig(p)));
   const cat=CATALOG.filter(c=>!haveCat(c)&&hit(c.name+" "+(c.de||"")));
   const myd=S.dishes.filter(ds=>hit(dbSig(ds.name,ds.items.map(it=>[it.pid,it.g]))));
-  const db=DISHDB.filter(dishOk).filter(d=>hit(dbSig(d.name,d.items)));
+  const db=ALLDB.filter(dishOk).filter(d=>hit(dbSig(d.name,d.items)));
   const grp=(t,arr,fn)=>arr.length?`<div class="grp">${t} · ${arr.length}</div><section class="card cells">${arr.slice(0,LIM).map(fn).join("")}</section>${arr.length>LIM?`<div class="note">И ещё ${arr.length-LIM}. Уточните запрос.</div>`:""}`:"";
   const mac=x=>`${r(x.kcal)} ккал · <b>Б ${x.p}</b> · Ж ${x.f} · У ${x.c}`;
   const html=grp("Мои продукты",mine,p=>`<button class="prow" data-act="editprod" data-id="${esc(p.id)}"><span class="w"><span class="n">${nameHtml(p)}</span><span class="h num">${mac(p)}</span></span><span class="chev" aria-hidden="true"></span></button>`)

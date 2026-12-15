@@ -15,12 +15,16 @@ const metaOf=(s,id)=>isObj(s.recMeta)&&isObj(s.recMeta[id])?s.recMeta[id]:{};
 
 /* ---------- Модель ---------- */
 // рецепт базы (как в DISHDB): {id,m,name,t,bulk,items:[[pid,g]],tip,prep,old}
-function fromBase(d){return {id:d.id,src:d.old?"legacy":"base",name:d.name,m:d.m,t:num(d.t)||20,items:d.items.map(([id,g])=>[id,num(g)]),
-  serv:1,cookedG:d.prep&&num(d.prep.portion)>0?num(d.prep.portion):null,tip:d.tip||"",steps:null,base:null,bulk:d.bulk||0,prep:d.prep||null}}
+// (у рецептов библиотеки library.js — ещё cat, steps, extra, photo и lib:true; у остальных раздел и фото добавляет приложение)
+function fromBase(d){return {id:d.id,src:d.lib?"lib":d.old?"legacy":"base",name:d.name,m:d.m,t:num(d.t)||20,items:d.items.map(([id,g])=>[id,num(g)]),
+  serv:1,cookedG:d.prep&&num(d.prep.portion)>0?num(d.prep.portion):null,tip:d.tip||"",steps:Array.isArray(d.steps)?d.steps:null,base:null,bulk:d.bulk||0,prep:d.prep||null,
+  cat:d.cat||null,extra:d.extra||(d.prep&&d.prep.spices)||[],photo:d.photo||null}}
 // своё блюдо (как в s.dishes): {id,name,items:[{pid,g}],steps,m,t}
 function fromOwn(s,ds){const mt=metaOf(s,ds.id);
   return {id:OWN+ds.id,dish:ds.id,src:"own",name:ds.name,m:ds.m||"any",t:num(ds.t)||20,items:(ds.items||[]).map(it=>[it.pid,num(it.g)]),
-    serv:num(mt.serv)>0?num(mt.serv):1,cookedG:num(mt.cookedG)>0?num(mt.cookedG):null,tip:"",steps:ds.steps||"",base:mt.base||null,bulk:0,prep:null}}
+    serv:num(mt.serv)>0?num(mt.serv):1,cookedG:num(mt.cookedG)>0?num(mt.cookedG):null,tip:"",steps:ds.steps||"",base:mt.base||null,bulk:0,prep:null,cat:mt.cat||null,extra:[],photo:null}}
+// запись library.js → запись базы (как в DISHDB)
+function libDish(d,photo){return {id:d.id,m:d.m,name:d.name,t:d.t,bulk:d.bulk||0,items:d.it,tip:"",prep:null,lib:true,cat:d.cat,extra:d.extra||[],steps:d.steps,photo:photo||null}}
 function list(base,s){return base.map(fromBase).concat((s.dishes||[]).map(ds=>fromOwn(s,ds)))}
 // поиск по любому виду ссылки: id базы, my:id, d:id и r:id (план из запасов), rd:id (контейнер), hs:… (блюдо из запасов, собирается на лету)
 function find(base,s,id){if(id==null) return null; id=String(id);
@@ -61,6 +65,30 @@ function makeVersion(rec,newId,ownPid,steps){
   return {dish,meta}}
 function versionsOf(s,baseId){return (s.dishes||[]).filter(ds=>metaOf(s,ds.id).base===baseId)}
 
+/* ---------- Каталог: метки и фильтры ---------- */
+// метки считаются из состава и КБЖУ, руками не проставляются. o: {prod, ident(id) → ID справочника, meat:[…], fish:[…], known(id)}
+const TAGS=[["fast","До 20 минут"],["protein","Много белка"],["light","До 450 ккал"],["nomeat","Без мяса и рыбы"],["batch","Готовится впрок"]];
+function tagsOf(rec,o){const m=macros(rec,o.prod), ids=rec.items.map(([id])=>o.ident(id)), out=[];
+  if(rec.t<=20) out.push("fast");
+  if(m[1]>=25&&m[0]>0&&m[1]*4/m[0]>=0.3) out.push("protein");
+  if(m[0]>0&&m[0]<=450) out.push("light");
+  // состав неизвестен хотя бы частично — метку «без мяса» не ставим
+  if(ids.length&&ids.every(id=>o.known(id)&&!o.meat.includes(id)&&!o.fish.includes(id))) out.push("nomeat");
+  if(rec.bulk>0||rec.prep) out.push("batch");
+  return out}
+// отбор по каталогу. rows: [{rec, mac:[к,б,ж,у], tags, text (для поиска, строчными), home (хватает дома), fav}]; порядок сохраняется
+// q: {q, cat, m (b|m|s), tags:[…] — нужны все, maxT, minP, maxK, home, fav, own}
+function filter(rows,q){q=q||{}; const W=String(q.q||"").toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(x=>{const c=x.rec;
+    if(W.length&&!W.every(w=>x.text.includes(w))) return false;
+    if(q.cat&&c.cat!==q.cat) return false;
+    if(q.m&&c.m!=="any"&&!(q.m==="m"?(c.m==="l"||c.m==="d"):c.m===q.m)) return false;
+    if(q.tags&&!q.tags.every(t=>x.tags.includes(t))) return false;
+    if(num(q.maxT)>0&&c.t>num(q.maxT)) return false;
+    if(num(q.minP)>0&&x.mac[1]<num(q.minP)) return false;
+    if(num(q.maxK)>0&&x.mac[0]>num(q.maxK)) return false;
+    return !(q.home&&!x.home||q.fav&&!x.fav||q.own&&c.src!=="own")})}
+
 /* ---------- Дубли (только отчёт) ---------- */
 // одинаковый состав: те же продукты (ident(id) — к одному виду, например ID справочника), граммы ±10%
 function sameItems(a,b,ident){if(a.length!==b.length) return false; const m=new Map(); a.forEach(([id,g])=>{const k=ident(id); m.set(k,(m.get(k)||0)+num(g))});
@@ -72,6 +100,6 @@ function dupReport(base,s,ident){const L=list(base,s), out=[];
     if(sameItems(a.items,b.items,ident)) out.push({a:a.id,b:b.id,names:[a.name,b.name],kind:a.src==="own"||b.src==="own"?"own":a.src==="legacy"||b.src==="legacy"?"legacy":"base"})}
   return out}
 
-const RCP={OWN,fromBase,fromOwn,list,find,macros,facts,refs,unresolved,missingProducts,makeVersion,versionsOf,sameItems,dupReport,metaOf};
+const RCP={OWN,TAGS,libDish,tagsOf,filter,fromBase,fromOwn,list,find,macros,facts,refs,unresolved,missingProducts,makeVersion,versionsOf,sameItems,dupReport,metaOf};
 if(typeof module!=="undefined"&&module.exports) module.exports=RCP; else root.RCP=RCP; // имя RCP: RECIPES в index.html — старые встроенные рецепты
 })(typeof window!=="undefined"?window:globalThis);
