@@ -130,7 +130,7 @@ export default async a => {
   const dish = await a.ev('DISHDB.find(d=>d.prep&&d.items.length>=3).id');
   await a.ev(`(()=>{const d=DISHDB.find(x=>x.id==="${dish}"); d.items.forEach(([cid,g])=>{const pid=ownId(cid)||ensureProd(cid); stPut(pid,g*3+50,"Покупка","${d5}")}); commit(false)})()`);
   const st0 = await a.ev('JSON.stringify(Object.fromEntries(Object.entries(ST().items).map(([k,v])=>[k,v.g])))');
-  await a.ev(`(()=>{prepN=3; sheetPrep(dishById("${dish}"))})()`); await a.sleep(50); await a.click('[data-act=prep_cooked]'); await a.sleep(50);
+  await a.ev(`(()=>{prepN=3; sheetPrep(dishById("${dish}"))})()`); await a.sleep(50); await a.click('[data-act=prep_cooked]'); await a.sleep(50); await a.click('[data-act=ck_ok]'); await a.sleep(50);
   const box = JSON.parse(await a.ev('JSON.stringify(RD().slice(-1)[0])'));
   const cook = JSON.parse(await a.ev(`JSON.stringify(ST().log.filter(e=>e.op==="${box.op}"))`));
   a.ok(box.op && box.n0 === 3 && box.n === 3 && cook.length >= 3 && cook.every(e => e.k === 'cook' && e.rd === box.id && e.lots.length), 'приготовление: записи журнала и контейнер связаны (op, контейнер, 3 порции)');
@@ -151,7 +151,7 @@ export default async a => {
   a.ok(/уже отменено/.test(await a.ev(`rdUncookCheck(${JSON.stringify(Object.assign({}, box, { n: 1 }))}).why`)), 'и объясняет почему');
   await a.go(); a.ok(await a.ev(`rdUncook(${JSON.stringify(Object.assign({}, box, { n: 1 }))})`) === 0, 'после перезапуска — тоже');
   // всё съедено — отменять нечего; контейнер без связи с журналом — не отменяется
-  await a.ev(`(()=>{prepN=2; sheetPrep(dishById("${dish}"))})()`); await a.click('[data-act=prep_cooked]');
+  await a.ev(`(()=>{prepN=2; sheetPrep(dishById("${dish}"))})()`); await a.click('[data-act=prep_cooked]'); await a.click('[data-act=ck_ok]');
   const b2 = JSON.parse(await a.ev('JSON.stringify(RD().slice(-1)[0])')); await ACT('rd_minus', { id: b2.id }); await ACT('rd_minus', { id: b2.id });
   a.ok(/возвращать нечего/.test(await a.ev(`rdUncookCheck(${JSON.stringify(Object.assign({}, b2, { n: 0 }))}).why`)), 'все порции съедены или выброшены — отменять нечего');
   a.ok(/до появления отмены/.test(await a.ev('rdUncookCheck({n:2}).why')), 'старый контейнер (без связи с журналом) не отменяется');

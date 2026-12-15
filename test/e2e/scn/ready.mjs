@@ -6,8 +6,8 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   // готовим 4 порции «Курица, рис и брокколи»
   await a.ev('prepN=4; sheetDbDish("pm17")'); await a.sleep(200);
   const ch0=await a.ev('homeOf("chicken")');
-  await a.click('[data-act=prep_cooked]'); await a.sleep(400);
-  a.log('toast', await a.ev('document.getElementById("toast").innerText.split("\\n")[0]'), 'chicken', ch0, '->', await a.ev('homeOf("chicken")'));
+  await a.click('[data-act=prep_cooked]'); await a.sleep(100); await a.click('[data-act=ck_ok]'); await a.sleep(400);
+  a.log('chicken', ch0, '->', await a.ev('homeOf("chicken")'));
   a.log('batch', await a.ev('JSON.stringify(RD().map(b=>[b.name,b.n,b.mac.map(Math.round),b.exp,b.items.map(([p,g])=>P(p).name.split(" ")[0]+g)]))'));
   a.log('alloc', await a.ev('JSON.stringify(rdAlloc())'));
   a.log('week after', await a.ev('wkIsos().slice(0,4).map(i=>DM(i)?DM(i).meals.map(m=>m.slot[0]+":"+m.name+(m.ready?"[🍱]":"")).join(" | ")+" = "+Math.round(DM(i).meals.reduce((t,m)=>t+sumItems(m.items)[0],0)):"—").join("\\n")'));

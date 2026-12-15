@@ -578,6 +578,7 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .btn.block{min-height:50px}
 .btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 .btn.small{min-height:34px;border-radius:var(--r-sm);padding:6px 12px;font-size:0.882353rem}
+.cklist{background:var(--surface);border-radius:18px;margin:6px 0 10px}.ckrow{padding:10px 14px;border-bottom:1px solid var(--line)}.ckrow:last-child{border-bottom:0}.ckrow .ckn{margin-bottom:6px}.ckrow .h{font-size:13px;color:var(--muted);margin-top:4px}.ckrow .h.t-warn{color:var(--warn)}.cksel{width:100%;min-height:38px;border:0;border-radius:var(--r-sm);background:var(--raise);color:var(--ink);padding:6px 8px;font:inherit}
 .lotrow{gap:8px;align-items:center}.lotrow .lotexp{width:9.5em;flex-shrink:0;min-height:34px;border:0;border-radius:var(--r-sm);background:var(--raise);color:var(--ink);padding:4px 6px;font:inherit;font-size:0.82rem}
 .btn:active:not(:disabled){transform:scale(.985);opacity:.85}
 .btn:disabled{opacity:.4}
@@ -1051,6 +1052,7 @@ img{max-width:100%}
 <script src="products.js"></script>
 <script src="recipes.js"></script>
 <script src="stock.js"></script>
+<script src="prep.js"></script>
 <script>
 /* ---------- Стартовый шаблон (ваш текущий план) ---------- */
 const DEFAULT = {
@@ -3069,7 +3071,7 @@ const buyLine=b=>b?b.main+(b.sub?" "+b.sub:""):"";
 const buyHtml=b=>b?`<span class="amt">${esc(b.main)}${b.sub?`<small>${esc(b.sub)}</small>`:""}</span>`:"";
 const curWeekIso=()=>isoOf(new Date(weekStart()));
 // Стандартный список: по базовой неделе рациона (правки отдельных дней его не меняют)
-function shopNeed(){const need={}; for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=wdOf(iso); S.slots.forEach(s=>{const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=dmMeal(iso,s.key)||s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})});} const nb=nbSet(); Object.keys(need).forEach(id=>{if(nb.has(id)) delete need[id]}); return need}
+function shopNeed(){const need={}, vt=prepVirt(); for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=wdOf(iso); S.slots.forEach(s=>{if(vt[iso]&&vt[iso][s.key]) return; const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=dmMeal(iso,s.key)||s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})});} prepNeed(need,0,7); const nb=nbSet(); Object.keys(need).forEach(id=>{if(nb.has(id)) delete need[id]}); return need}
 // купленная партия: для отмены покупки (sh.lot — прежние версии его не замечают)
 function shLot(id,lk){const sh=SH(); if(!lk) return; sh.lot=sh.lot&&typeof sh.lot==="object"?sh.lot:{}; sh.lot[id]=lk}
 function shopState(id,need){
@@ -3954,7 +3956,7 @@ function unUse(id,g,why,parts,rev){if(String(id).startsWith("ready:")){const b=r
 const RD_SLOTS=()=>{const k=S.slots.map(s=>s.key).filter(k=>k==="lunch"||k==="dinner"); return k.length?k:S.slots.slice(1,2).map(s=>s.key)};
 // какие порции в какой день и приём: {iso:{slot:batchId}}; ближайший срок — первым
 function rdAlloc(){const out={}, today=isoToday(), done=S.eaten&&S.eaten.date===dateKey?S.eaten.done:[], sl=RD_SLOTS();
-  RD().filter(b=>b.n>=0.99&&b.exp>=today).sort((a,b)=>a.exp<b.exp?-1:a.exp>b.exp?1:0).forEach(b=>{let left=Math.floor(b.n+1e-9);
+  RD().filter(b=>b.n>=0.99&&b.exp>=today&&!rdFrozen(b)).sort((a,b)=>a.exp<b.exp?-1:a.exp>b.exp?1:0).forEach(b=>{let left=Math.floor(b.n+1e-9);
     for(let k=0;k<7&&left>0;k++){const iso=isoAdd(today,k); if(iso>b.exp) break; const o=out[iso]=out[iso]||{};
       const per=left>daysBetween(iso,b.exp)+1?2:1;
       for(let j=0;j<per&&left>0;j++){const key=sl.find(x=>!o[x]&&!(iso===today&&done.includes(x))&&!(b.skip||[]).includes(iso+"|"+x)); if(!key) break; o[key]=b.id; left--}}});
@@ -3992,11 +3994,11 @@ function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g,p
 /* сколько нужно по плану */
 function needAhead(days){return needRange(0,days)}
 // сколько продуктов нужно меню на дни с from по to-1 от сегодня
-function needRange(from,to){const need={}; ensureToday();
-  for(let k=from;k<to;k++){S.slots.forEach(s=>{ if(k===0&&S.eaten.done.includes(s.key)) return;
+function needRange(from,to){const need={}; ensureToday(); const vt=prepVirt();
+  for(let k=from;k<to;k++){const iso=isoAdd(isoToday(),k); S.slots.forEach(s=>{ if(k===0&&S.eaten.done.includes(s.key)) return; if(vt[iso]&&vt[iso][s.key]) return;
     const v=mealOnDate(s,isoAdd(isoToday(),k));
     (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})})}
-  return need}
+  prepNeed(need,from,to); return need}
 /* Свободный остаток: остаток минус резерв меню на 7 дней. Резерв обычного меню с дня from (план из запасов на дни до from
    заменяет их меню, поэтому их резерв не вычитается). Считается один раз за отрисовку */
 let freeMemo={};
@@ -4014,7 +4016,7 @@ function viewStock(){
   if(stView==="gen") return h+viewGen();
   if(stView==="plan") return h+viewPlan();
   if(stView==="log") return h+viewStockLog();
-  if(RD().length) h+=rdSection();
+  h+=prepSection(); if(RD().length) h+=rdSection();
   if(!ids.length) return h+`<section class="card empty-st"><div class="nm-t">Что есть дома?</div><div class="note">Внесите продукты, которые у вас есть. Когда отмечаете «Съел», они спишутся сами, а в «Готовить» появятся блюда из того, что есть.</div>
     ${planEmpty()?`<button class="btn primary block" data-act="st_add">Внести продукт</button>`:`<button class="btn primary block" data-act="st_fill">Внести продукты рациона</button><button class="btn block" data-act="st_add">Другой продукт</button>`}</section>`;
   const exp=have.filter(id=>{const d=daysLeft(s.items[id].exp); return d!=null&&d<=2}).sort((a,b)=>(s.items[a].exp<s.items[b].exp?-1:1));
@@ -4036,14 +4038,14 @@ function viewStock(){
 }
 function rdSection(){const today=isoToday();
   return `<div class="grp">Готовая еда</div><section class="card cells">${RD().map(b=>{const dl=daysBetween(today,b.exp);
-    return `<button class="prow" data-act="rd_open" data-id="${esc(b.id)}"><span class="w"><span class="n">${esc(b.name)}</span><span class="h${dl<=0?" t-warn":""}">${r(b.mac[0])} ккал · Б ${r(b.mac[1])} за порцию · ${dl<0?"срок прошёл":dl===0?"съесть сегодня":"ещё "+dl+" "+plural(dl,["день","дня","дней"])}</span></span><span class="shi-r num">${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}</span></button>`}).join("")}</section>`}
+    return `<button class="prow" data-act="rd_open" data-id="${esc(b.id)}"><span class="w"><span class="n">${esc(b.name)}</span><span class="h${dl<=0&&!rdFrozen(b)?" t-warn":""}">${r(b.mac[0])} ккал · Б ${r(b.mac[1])} за порцию · ${rdFrozen(b)?"в морозилке":dl<0?"срок прошёл":dl===0?"съесть сегодня":"ещё "+dl+" "+plural(dl,["день","дня","дней"])}</span></span><span class="shi-r num">${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}</span></button>`}).join("")}</section>`}
 /* Отмена приготовления: продукты возвращаются в те же партии в доле оставшихся порций (n / n0).
    Исходные записи «Приготовил» остаются; к каждой — обратная запись (rev) с тем же op и контейнером. Повторно не отменяется */
 function rdCookEntries(x){return stHistory().filter(e=>e&&e.op===x.op&&e.k==="cook")}
 function rdUncookCheck(x){if(!x.op||!(num(x.n0)>0)) return {ok:false,why:"Этот контейнер приготовлен до появления отмены — вернуть продукты можно только вручную в «Дома»."};
   const E=rdCookEntries(x), H=stHistory(); if(x.undone||E.some(e=>H.some(r=>r.rev===e.id))) return {ok:false,why:"Приготовление уже отменено."};
   const f=Math.max(0,Math.min(1,num(x.n)/num(x.n0))); if(f<=0) return {ok:false,why:"Все порции уже съедены или выброшены — возвращать нечего."};
-  if(!E.length) return {ok:false,why:"Записи о приготовлении не найдены в журнале."};
+  if(!E.length) return {ok:false,why:Array.isArray(x.src)?"Из запасов ничего не списывалось — возвращать нечего.":"Записи о приготовлении не найдены в журнале."};
   return {ok:true,f,E,share:f>=0.999?"всё":Math.round(f*100)+"%"}}
 function rdUncook(x){const c=rdUncookCheck(x); if(!c.ok) return 0; let n=0;
   c.E.forEach(e=>{const parts=(e.lots||[]).map(([l,g,exp,inn])=>[l,Math.round(-num(g)*c.f*10)/10,exp||null,inn||null]).filter(p=>p[1]>0);
@@ -4053,12 +4055,14 @@ function rdUncook(x){const c=rdUncookCheck(x); if(!c.ok) return 0; let n=0;
 function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const today=isoToday(), dl=daysBetween(today,b.exp);
   const open=S.slots.filter(s=>!S.eaten.done.includes(s.key));
   openSheet(esc(b.name),`<div class="chips">${macChips(b.mac)}</div>
-    <div class="note">На одну порцию. Осталось ${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}, приготовлено ${dateTxt(b.made)}. ${dl<0?"Срок хранения прошёл — лучше проверить.":dl===0?"Лучше съесть сегодня.":"Хранить до "+dateTxt(b.exp)+"."}</div>
+    <div class="note">На одну порцию${b.w?", ≈ "+b.w+" г":""}. Осталось ${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}${b.n0?" из "+fmtW(b.n0):""}, приготовлено ${dateTxt(b.made)}. ${rdFrozen(b)?"В морозилке с "+dateTxt(b.frz)+", лучше съесть до "+dateTxt(b.exp)+". Перед едой — «Разморозил».":dl<0?"Срок хранения прошёл — лучше проверить.":dl===0?"Лучше съесть сегодня.":"Хранить до "+dateTxt(b.exp)+"."}${b.thaw?" Разморожено "+dateTxt(b.thaw)+" — повторно не замораживать.":""}</div>
+    ${rdExtTxt(b)}
     <div class="grp">Съел порцию</div>
     ${open.map(s=>{const dm=dmMeal(today,s.key); return `<button class="btn block" data-act="rd_eat" data-id="${esc(b.id)}" data-k="${esc(s.key)}">${dm&&dm.ready===b.id?esc(s.name)+" — по плану":"Вместо «"+esc(s.name)+"»"}</button>`}).join("")}
     <button class="btn block" data-act="rd_eat" data-id="${esc(b.id)}" data-k="">Вне плана, в дополнение</button>
     <div class="grp">Контейнер</div>
     <div class="grid2"><button class="btn" data-act="rd_minus" data-id="${esc(b.id)}">−1 порция</button><button class="btn" data-act="rd_day" data-id="${esc(b.id)}">+1 день к сроку</button></div>
+    ${!b.frz&&dl>=0?`<button class="btn block" data-act="rd_frz" data-id="${esc(b.id)}">В морозилку</button>`:rdFrozen(b)?`<button class="btn block" data-act="rd_thaw" data-id="${esc(b.id)}">Разморозил</button>`:""}
     <button class="btn danger block" data-act="rd_del" data-id="${esc(b.id)}">Убрать контейнер</button>
     ${b.op?`<button class="btn block" data-act="rd_uncook_ask" data-id="${esc(b.id)}">Отменить приготовление</button><div id="rdUn"></div>`:""}
     <div class="note">«−1 порция» — если выбросили или отдали: КБЖУ дня не меняется. Порции сами встают в меню на ближайшие дни.</div>`)}
@@ -4067,6 +4071,115 @@ function rdEat(id,k){const b=rdById(id); if(!b||b.n<0.01) return; ensureToday();
   if(k) setPart(k,0); // плановый приём не ели — его продукты не списываются, подгонка дня считает порцию
   const t=Math.min(1,b.n); b.n=Math.round((b.n-t)*100)/100;
   addExtra({name:b.name,kcal:b.mac[0]*t,p:b.mac[1]*t,f:b.mac[2]*t,c:b.mac[3]*t,ready:b.id,used:[["ready:"+b.id,t]]})}
+/* ==================== MEAL PREP: сессии готовки ====================
+   S.prep={ses:[сессия], keep:{блюдо:дней}}. Сессия {id,date,at,dishes:[{key,dish,name,n,items:[[cid,pid,г на порцию]],portion,done}]}.
+   Резерв один на всё: пока блюдо не приготовлено, его ингредиенты в резерве на день готовки, а будущие порции занимают
+   приёмы меню так же, как контейнеры, — продукты этих приёмов не резервируются (без двойного резерва).
+   «Готово»: сырьё — из запасов через stTakeP (журнал с op, сессией и контейнером); чего не было дома — «извне»; появляется контейнер
+   с КБЖУ по тому, что положили. Отметка done у блюда — защита от повторного списания. */
+function PRP(){if(!S.prep||typeof S.prep!=="object") S.prep={}; const p=S.prep; if(!Array.isArray(p.ses)) p.ses=[]; if(!p.keep||typeof p.keep!=="object") p.keep={}; return p}
+const sesById=id=>PRP().ses.find(s=>s.id===id);
+const sesDish=(s,key)=>s?(s.dishes||[]).find(d=>d.key===key)||null:null;
+const prepPid=x=>x[1]&&P(x[1])?x[1]:(ownId(x[0])||x[1]||null);
+const rdFrozen=b=>!!(b&&b.frz&&!b.thaw);
+const ckMac=items=>items.reduce((a,[id,g])=>{const p=P(id)||srcOf(id); return p?add(a,[p.kcal,p.p,p.f,p.c].map(v=>v*num(g)/100)):a},Z());
+// блюдо базы или своё → блюдо сессии (граммы на порцию; продукт — тот, что возьмём из запасов, если он есть)
+function sesDishOf(d,n){return {key:uid("k"),dish:d.id,name:d.name,n:n||3,portion:d.prep&&num(d.prep.portion)>0?num(d.prep.portion):null,
+  items:d.items.filter(([,g])=>num(g)>0).map(([cid,g])=>[cid,stockSub(cid,num(g)*(n||3))||ownId(cid)||null,num(g)])}}
+// незавершённые блюда: [{s,d,day}] — day: дней от сегодня (пропущенная готовка — сегодня)
+function prepOpen(){const today=isoToday(); return PRP().ses.flatMap(s=>(s.dishes||[]).filter(d=>!d.done&&num(d.n)>0).map(d=>({s,d,day:Math.max(0,daysBetween(today,s.date))})))}
+// срок хранения по умолчанию: выбранный в прошлый раз для этого блюда, иначе по составу рецепта
+function prepKeep(d){const k=PRP().keep[d.dish]; if(num(k)>0) return {days:num(k),why:"как в прошлый раз для этого блюда"};
+  return PREP.keepFor([d.name].concat((d.items||[]).filter(x=>num(x[2])>5).map(x=>ruOf(P(x[1])||srcOf(x[0])))))}
+// какие приёмы займут будущие порции (после настоящих контейнеров)
+function prepVirt(){const O=prepOpen(); if(!O.length) return {}; const today=isoToday();
+  return PREP.alloc({today,slots:RD_SLOTS(),taken:rdAlloc(),done:S.eaten&&S.eaten.date===dateKey?S.eaten.done:[],
+    batches:O.map(({d,day})=>{const from=isoAdd(today,day); return {from,exp:isoAdd(from,prepKeep(d).days),n:d.n}})})}
+// ингредиенты незавершённой готовки в дни [from,to)
+function prepNeed(need,from,to){prepOpen().forEach(({d,day})=>{if(day<from||day>=to) return;
+  (d.items||[]).forEach(x=>{const pid=prepPid(x); if(pid) need[pid]=(need[pid]||0)+num(x[2])*num(d.n)})}); return need}
+function sesNeed(s){const need={}; (s.dishes||[]).filter(d=>!d.done).forEach(d=>(d.items||[]).forEach(x=>{const pid=prepPid(x); if(pid) need[pid]=(need[pid]||0)+num(x[2])*num(d.n)})); return need}
+// не хватает: нужно готовке минус (дома − резерв остального меню и другой готовки)
+function sesShort(s){const need=sesNeed(s), all=needAhead(7); return Object.entries(need).map(([pid,g])=>{const other=Math.max(0,num(all[pid])-g), av=Math.max(0,stG(pid)-other);
+  return [pid,g,av,Math.max(0,Math.round((g-av)*10)/10)]})}
+const sesDay=iso=>{const k=daysBetween(isoToday(),iso); return k<0?"Не приготовлено с "+dateTxt(iso):k===0?"Сегодня":k===1?"Завтра":WDF[wdOf(iso)]+", "+dateTxt(iso)};
+function prepSection(){const L=PRP().ses.filter(s=>(s.dishes||[]).some(d=>!d.done)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  return `<div class="grp">Готовка</div><section class="card cells">${L.map(s=>{const O=s.dishes.filter(d=>!d.done), sh=sesShort(s).filter(x=>x[3]>0.5), n=O.reduce((a,d)=>a+num(d.n),0);
+    return `<button class="prow" data-act="ses_open" data-id="${esc(s.id)}"><span class="w"><span class="n">${esc(sesDay(s.date))}</span><span class="h${sh.length?" t-warn":""}">${esc(O.map(d=>d.name).join(", "))}${sh.length?" · не хватает "+sh.length+" "+plural(sh.length,["продукта","продуктов","продуктов"]):""}</span></span><span class="shi-r num">${n} ${plural(n,["порция","порции","порций"])}</span></button>`}).join("")}
+    <button class="prow" data-act="ses_new"><span class="w"><span class="n">Запланировать готовку</span><span class="h">несколько блюд за раз — продукты отложатся под неё</span></span><span class="shi-r">+</span></button></section>`}
+function sheetSes(id){const s=sesById(id); if(!s) return; const today=isoToday(), O=s.dishes.filter(d=>!d.done), Dn=s.dishes.filter(d=>d.done), sh=sesShort(s);
+  const days=[...Array(8)].map((_,k)=>isoAdd(today,k)); if(s.date<today) days.unshift(s.date);
+  openSheet("Готовка",`<div class="grp">День</div><div class="seg seg-s chf">${days.map(iso=>{const k=daysBetween(today,iso); return `<button data-act="ses_date" data-id="${esc(s.id)}" data-v="${iso}" aria-pressed="${s.date===iso}">${k<0?"Пропущена":k===0?"Сегодня":k===1?"Завтра":WD[wdOf(iso)]+" "+pDate(iso).getDate()}</button>`}).join("")}</div>
+    <div class="grp">Блюда</div>${O.length||Dn.length?`<div class="cklist">${O.map(d=>{const m=ckMac((d.items||[]).map(x=>[prepPid(x)||x[0],x[2]]));
+      return `<div class="ckrow"><div class="prow" style="cursor:default;padding:0"><span class="w"><span class="n">${esc(d.name)}</span><span class="h">${r(m[0])} ккал · Б ${r(m[1])} за порцию</span></span>
+        <span class="qty"><button class="mini" data-act="ses_n" data-id="${esc(s.id)}" data-k="${esc(d.key)}" data-v="-1" aria-label="Меньше порций">−</button><b class="num">${num(d.n)}</b><button class="mini" data-act="ses_n" data-id="${esc(s.id)}" data-k="${esc(d.key)}" data-v="1" aria-label="Больше порций">+</button></span></div>
+        <div class="grid2"><button class="btn primary small" data-act="ses_cook" data-id="${esc(s.id)}" data-k="${esc(d.key)}">Готовлю</button><button class="btn small" data-act="ses_rm" data-id="${esc(s.id)}" data-k="${esc(d.key)}">Убрать</button></div></div>`}).join("")}
+      ${Dn.map(d=>{const bx=rdById(d.done.rd); return `<${bx?`button class="prow" data-act="rd_open" data-id="${esc(bx.id)}"`:`div class="prow" style="cursor:default"`}><span class="w"><span class="n">${esc(d.name)}</span><span class="h">приготовлено ${dateTxt(d.done.at)}: ${fmtW(d.done.n)} ${plural(Math.ceil(num(d.done.n)),["порция","порции","порций"])}${bx?"":" · контейнера уже нет"}</span></span><span class="shi-r t-ok">✓</span></${bx?"button":"div"}>`}).join("")}</div>`:`<div class="note">Пока пусто — добавьте блюда.</div>`}
+    <button class="btn block" data-act="ses_pick" data-id="${esc(s.id)}">Добавить блюдо</button>
+    ${sh.length?`<div class="grp">Продукты на эту готовку</div><div class="cklist">${sh.sort((a,b)=>b[3]-a[3]).map(([pid,g,av,miss])=>{const p=P(pid)||srcOf(pid);
+      return `<div class="ckrow"><div class="prow" style="cursor:default;padding:0"><span class="w"><span class="n">${p?nameHtml(p):esc(pid)}</span><span class="h${miss>0.5?" t-warn":""}">${miss>0.5?"не хватает "+(p?stAmt(p,miss):r(miss)+" г")+" — уже в покупках":"есть, отложено"}</span></span><span class="shi-r num">${p?stAmt(p,g):r(g)+" г"}</span></div></div>`}).join("")}</div>`:""}
+    <button class="btn danger block" data-act="ses_del" data-id="${esc(s.id)}">${Dn.length?"Убрать неприготовленное":"Удалить готовку"}</button>
+    <div class="note">Пока блюдо не приготовлено, его продукты отложены: «Что приготовить» их не предлагает, в покупках они учтены, а будущие порции уже занимают обеды и ужины после дня готовки.</div>`)}
+let spQ="";
+function sesPickList(id){const q=spQ.trim().toLowerCase(), all=DISHDB.filter(d=>d.prep).concat(ownRecs(),DISHDB.filter(d=>!d.prep));
+  const L=all.filter(d=>!q||d.name.toLowerCase().includes(q)).slice(0,60);
+  return L.map(d=>{const m=recMac(d), pc=prepCan(d,1); return `<button class="prow" data-act="ses_add" data-id="${esc(id)}" data-d="${esc(d.id)}"><span class="w"><span class="n">${esc(d.name)}</span><span class="h">${r(m[0])} ккал · Б ${r(m[1])} за порцию${pc.can>0?" · дома на "+pc.can:""}</span></span><span class="shi-r">+</span></button>`}).join("")||`<div class="empty">Ничего не нашлось</div>`}
+function sheetSesPick(id){const s=sesById(id); if(!s) return; spQ="";
+  openSheet("Добавить блюдо",`<div class="field"><input id="spQ" data-ses="${esc(id)}" type="search" placeholder="Название блюда" autocomplete="off" aria-label="Поиск блюда"></div>
+    <div class="note">Сначала Meal prep, потом ваши блюда и остальная база. Порций — ${prepN}, число меняется в готовке.</div>
+    <section class="card cells" id="spL">${sesPickList(id)}</section><button class="btn block" data-act="ses_open" data-id="${esc(id)}">Готово</button>`)}
+document.addEventListener("input",e=>{const t=e.target; if(t&&t.id==="spQ"){spQ=t.value; const el=document.getElementById("spL"); if(el) el.innerHTML=sesPickList(t.dataset.ses)}});
+
+/* Форма «Готовлю»: что положили на самом деле. Из запасов — не больше, чем есть; остальное — «извне». */
+function ckOpen(sid,d,quick){const n=num(d.n)||1, today=isoToday();
+  const rows=(d.items||[]).map(x=>{const cid=x[0], pid=prepPid(x), g=num(x[2])*n, opt=g>8&&!isEss(cid,x[2],d.items.map(y=>[y[0],y[2]]))&&homeOf(cid)<g*0.5;
+    return {cid,pid,use:opt?0:Math.round(g*10)/10,opt}});
+  const kp=prepKeep(d); ctx={ck:{sid,key:d.key,dish:d,quick:!!quick,rows,n,w:d.portion?Math.round(d.portion*n):"",keep:kp.days,why:kp.why}}; sheetCk()}
+function ckAlts(x){const k=grpKey(x.pid||x.cid); const ids=Object.keys(ST().items).filter(id=>P(id)&&grpKey(id)===k&&stG(id)>0); if(x.pid&&!ids.includes(x.pid)) ids.unshift(x.pid); return ids}
+function sheetCk(){const c=ctx.ck; if(!c) return; const d=c.dish;
+  openSheet(esc(d.name),`<div class="note">Проверьте, сколько положили на самом деле. Из запасов спишется не больше, чем есть дома, остальное будет записано как «извне» (купили и не внесли, взяли с собой). КБЖУ порции — по тому, что положили.</div>
+    <div class="cklist">${c.rows.map((x,i)=>{const p=P(x.pid)||srcOf(x.cid), alts=ckAlts(x);
+      return `<div class="ckrow"><div class="ckn">${alts.length>1?`<select class="cksel" data-ck="pid" data-i="${i}" aria-label="Какой продукт">${alts.map(id=>`<option value="${esc(id)}"${id===x.pid?" selected":""}>${esc(ruOf(P(id)))} — дома ${stAmt(P(id),stG(id))}</option>`).join("")}</select>`:`<b>${p?esc(ruOf(p)):esc(x.cid)}</b>`}</div>
+        <div class="grid2"><div class="field"><label>Положил, г</label><input data-ck="use" data-i="${i}" type="text" inputmode="decimal" value="${x.use}" aria-label="Положил, г"></div><div class="field"><label>Из запасов, г</label><input data-ck="st" data-i="${i}" type="text" inputmode="decimal" placeholder="авто" aria-label="Из запасов, г"></div></div>
+        <div class="h" id="ckH${i}"></div></div>`}).join("")}</div>
+    <div class="grid2"><div class="field"><label>Порций получилось</label><input id="ckN" type="text" inputmode="decimal" value="${c.n}" aria-label="Порций получилось"></div><div class="field"><label>Готовый вес всего, г</label><input id="ckW" type="text" inputmode="decimal" value="${c.w}" placeholder="необязательно" aria-label="Готовый вес всего, г"></div></div>
+    <div class="field"><label>Хранить в холодильнике, дней</label><input id="ckK" type="text" inputmode="numeric" value="${c.keep}" aria-label="Хранить в холодильнике, дней"></div>
+    <div class="note">По умолчанию ${c.keep} ${plural(c.keep,["день","дня","дней"])}: ${esc(c.why)}. Это осторожный ориентир, а не гарантия: холодильник не теплее +4 °C, остывшее блюдо убрать в течение 2 часов, при сомнении не есть. Морозилка — кнопкой в карточке контейнера.</div>
+    <div class="hint" id="ckSum"></div><div id="ckMsg"></div>
+    <button class="btn primary block" data-act="ck_ok">Готово — в холодильник</button>`); ckLive()}
+// прочитать форму: строки {cid,pid,use,stock,ext}, порции, вес, срок
+function ckRead(){const c=ctx.ck, q=(k,i)=>document.querySelector(`[data-ck="${k}"][data-i="${i}"]`);
+  const rows=c.rows.map((x,i)=>{const sel=q("pid",i), pid=sel?sel.value:x.pid, u=q("use",i), st=q("st",i);
+    return Object.assign({cid:x.cid,pid},PREP.split(u?u.value:x.use,st&&st.value.trim()!==""?st.value:null,pid?stG(pid):0))});
+  const v=id=>{const e=document.getElementById(id); return e?e.value:""}; return {rows,n:num(v("ckN")),w:num(v("ckW")),keep:Math.round(num(v("ckK")))}}
+function ckLive(){if(!ctx.ck||!document.getElementById("ckN")) return; const f=ckRead();
+  f.rows.forEach((x,i)=>{const el=document.getElementById("ckH"+i); if(!el) return; const p=x.pid&&P(x.pid);
+    el.className="h"+(x.ext>0?" t-warn":""); el.textContent=x.use<=0?"не кладу":(p?"дома "+stAmt(p,stG(x.pid))+" · ":"в запасах нет · ")+"из запасов "+r(x.stock)+" г"+(x.ext>0?" · извне "+r(x.ext)+" г":"")});
+  const pr=PREP.portion(f.rows.map(x=>({pid:x.pid||x.cid,use:x.use})),f.n,f.w), el=document.getElementById("ckSum");
+  if(el) el.textContent=pr?`Порция: ${r(ckMac(pr.items)[0])} ккал · Б ${r(ckMac(pr.items)[1])}${pr.w?" · ≈ "+pr.w+" г":""}. Из запасов спишется ${r(f.rows.reduce((a,x)=>a+x.stock,0))} г, извне ${r(f.rows.reduce((a,x)=>a+x.ext,0))} г.`:"Укажите, сколько порций получилось."}
+document.addEventListener("input",e=>{const t=e.target; if(t&&(t.dataset&&t.dataset.ck||t.id==="ckN"||t.id==="ckW")) ckLive()});
+document.addEventListener("change",e=>{const t=e.target; if(t&&t.dataset&&t.dataset.ck==="pid") ckLive()});
+function ckDone(){const c=ctx.ck; if(!c) return; let s=sesById(c.sid), d=sesDish(s,c.key);
+  if(d&&d.done){closeSheet(); render(); return} // уже приготовлено — повторно не списываем
+  const f=ckRead(), msg=document.getElementById("ckMsg");
+  if(!(f.n>0)){if(msg) msg.innerHTML=`<div class="hint warn">Укажите, сколько порций получилось.</div>`; return}
+  if(!f.rows.some(x=>x.use>0)){if(msg) msg.innerHTML=`<div class="hint warn">Укажите, сколько чего положили.</div>`; return}
+  const keep=f.keep>0?f.keep:prepKeep(c.dish).days;
+  if(!s){s={id:c.sid,date:isoToday(),at:Date.now(),dishes:[],quick:c.quick}; PRP().ses.push(s)}
+  if(!d){d=c.dish; s.dishes.push(d)}
+  const op=uid("c"), rid=uid("rd"), src=[];
+  f.rows.filter(x=>x.use>0).forEach(x=>{const pid=x.pid||ensureProd(x.cid); let t=0;
+    if(x.stock>0){const r0=stTakeP(pid,x.stock,"Приготовил: "+d.name,{op,rd:rid,ses:s.id,use:x.use,ext:x.ext}); t=r0.t}
+    src.push([pid,x.use,t,Math.round((x.use-t)*10)/10])});
+  const pr=PREP.portion(src.map(([pid,use])=>({pid,use})),f.n,f.w), bx=rdAdd(d.name,d.dish,f.n,pr.items);
+  Object.assign(bx,{id:rid,op,n0:f.n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(pr.w) bx.w=pr.w;
+  d.done={op,rd:rid,at:isoToday(),n:f.n};
+  const rule=PREP.keepFor([d.name].concat(src.map(([pid])=>ruOf(P(pid))))).days; if(keep!==rule) PRP().keep[d.dish]=keep; else delete PRP().keep[d.dish];
+  ctx={}; closeSheet(); commit(); sheetRd(rid)}
+// что взято не из запасов
+function rdExtTxt(b){const L=Array.isArray(b.src)?b.src.filter(x=>num(x[3])>0):[]; if(!L.length) return "";
+  return `<div class="note">Не из запасов (извне): ${esc(L.map(([pid,,,e])=>{const p=P(pid); return (p?ruOf(p).split(" (")[0].toLowerCase():pid)+" "+r(e)+" г"}).join(", "))}.</div>`}
+
 let logN=80;
 function viewStockLog(){
   const all=stHistory().filter(x=>P(x.pid)), L=all.slice(0,logN);
@@ -4560,15 +4673,24 @@ document.addEventListener("click",e=>{
   if(a==="rd_open"){sheetRd(b.dataset.id); return}
   if(a==="rd_eat"){rdEat(b.dataset.id,b.dataset.k); closeSheet(); commit(); return}
   if(a==="rd_minus"){const x=rdById(b.dataset.id); if(x){x.n=Math.max(0,Math.round((x.n-1)*100)/100)} closeSheet(); commit(); return}
+  if(a==="rd_frz"){const x=rdById(b.dataset.id); if(x&&!x.frz){x.frz=isoToday(); x.fexp=x.exp; x.exp=isoAdd(isoToday(),PREP.FREEZER)} commit(); sheetRd(b.dataset.id); return}
+  if(a==="rd_thaw"){const x=rdById(b.dataset.id); if(x&&rdFrozen(x)){x.thaw=isoToday(); const e=isoAdd(isoToday(),PREP.THAW); if(e<x.exp) x.exp=e} commit(); sheetRd(b.dataset.id); return}
+  if(a==="ses_new"){const p=PRP(); p.ses=p.ses.filter(x=>(x.dishes||[]).length); const s0={id:uid("s"),date:isoAdd(isoToday(),1),at:Date.now(),dishes:[]}; p.ses.push(s0); commit(false); sheetSesPick(s0.id); return}
+  if(a==="ses_open"){sheetSes(b.dataset.id); return}
+  if(a==="ses_date"){const x=sesById(b.dataset.id); if(x) x.date=b.dataset.v; commit(); sheetSes(b.dataset.id); return}
+  if(a==="ses_pick"){sheetSesPick(b.dataset.id); return}
+  if(a==="ses_add"){const x=sesById(b.dataset.id), d=dishById(b.dataset.d); if(x&&d){const it=sesDishOf(d,prepN); it.items.forEach(z=>{if(!z[1]) z[1]=ensureProd(z[0])}); x.dishes.push(it)} commit(); sheetSes(b.dataset.id); return}
+  if(a==="ses_n"){const x=sesById(b.dataset.id), d=sesDish(x,b.dataset.k); if(d&&!d.done) d.n=Math.max(1,Math.min(12,num(d.n)+num(b.dataset.v))); commit(); sheetSes(b.dataset.id); return}
+  if(a==="ses_rm"){const x=sesById(b.dataset.id); if(x) x.dishes=x.dishes.filter(d=>d.done||d.key!==b.dataset.k); commit(); sheetSes(b.dataset.id); return}
+  if(a==="ses_del"){const p=PRP(), x=sesById(b.dataset.id); if(x){x.dishes=x.dishes.filter(d=>d.done); if(!x.dishes.length) p.ses=p.ses.filter(y=>y!==x)} closeSheet(); commit(); return}
+  if(a==="ses_cook"){const x=sesById(b.dataset.id), d=sesDish(x,b.dataset.k); if(d&&!d.done) ckOpen(x.id,d,false); return}
+  if(a==="ck_ok"){ckDone(); return}
   if(a==="rd_day"){const x=rdById(b.dataset.id); if(x){x.exp=isoAdd(x.exp,1)} commit(); sheetRd(b.dataset.id); return}
   if(a==="rd_del"){ST().ready=RD().filter(x=>x.id!==b.dataset.id); closeSheet(); commit(); return}
   if(a==="prep_n"){prepN=+b.dataset.v; sheetPrep(dishById(b.dataset.id)); return}
   if(a==="prep_fav"){const id=b.dataset.id; S.favRec=(S.favRec||[]).includes(id)?S.favRec.filter(x=>x!==id):(S.favRec||[]).concat(id); commit(); sheetPrep(dishById(id)); return}
   if(a==="prep_shop"){const d=dishById(b.dataset.id); if(!d) return; const src=d.name+" ×"+prepN; prepCan(d,prepN).miss.forEach(([cid,x])=>shxPush(stockSub(cid)||ensureProd(cid),x,src)); closeSheet(); commit(); return}
-  if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; const sk=prepCan(d,prepN).skip, por=[], op=uid("c"), rid=uid("rd");
-    // операция приготовления: записи журнала и контейнер связаны общим ID (op), контейнер знает, сколько порций приготовлено (n0)
-    d.items.forEach(([cid,g])=>{if(sk.includes(cid)) return; const pid=stockSub(cid,num(g)*prepN)||ensureProd(cid); stTakeGroup(pid,num(g)*prepN,"Приготовил: "+d.name,{op,rd:rid}); por.push([pid,num(g)])});
-    const bx=rdAdd(d.name,d.id,prepN,por); bx.id=rid; bx.op=op; bx.n0=prepN; closeSheet(); commit(); return}
+  if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; ckOpen(uid("s"),sesDishOf(d,prepN),true); return}
   if(a==="rd_uncook"){const x=rdById(b.dataset.id); if(!x) return; const n=rdUncook(x); closeSheet(); commit(); return}
   if(a==="rd_uncook_ask"){const x=rdById(b.dataset.id), c=x&&rdUncookCheck(x); const el=document.getElementById("rdUn"); if(!el||!c) return;
     el.innerHTML=c.ok?`<div class="hint warn">Отменить приготовление? В запасы вернётся ${c.share} продуктов — по оставшимся ${fmtW(x.n)} из ${fmtW(x.n0)} ${plural(Math.ceil(x.n0),["порции","порций","порций"])}. Съеденное и выброшенное не вернётся. Контейнер уберётся, в журнале останется и приготовление, и отмена.</div><button class="btn danger block" data-act="rd_uncook" data-id="${esc(x.id)}">Да, отменить приготовление</button>`:`<div class="hint">${esc(c.why)}</div>`; return}
@@ -4674,7 +4796,7 @@ const UNDO_ACTS={
   eat:b=>{const k=b.dataset.k, s=S.slots.find(x=>x.key===k); return S.eaten.done.includes(k)?`${s?s.name:"Приём"} отмечен`:"Отметка снята"},
   x_recent:"Добавлено в съеденное", x_addp:"Добавлено в съеденное", x_addm:"Добавлено в съеденное", x_del:"Удалено из съеденного",
   td_w:"Вес записан", w_add:"Вес записан", w_quick:"Вес записан",
-  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", dm_reset:"Вернул обычный рацион", prep_cooked:"Готово: порции в холодильнике, продукты списаны", rd_eat:"Порция съедена", rd_minus:"Порция убрана", rd_del:"Контейнер убран", prep_shop:"Добавлено в покупки", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:()=>{const m=chMsg||"Блюдо заменено"; chMsg=""; return m}, rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное",
+  rep_menu:"Меню как вчера", db_put:"Блюдо поставлено в рацион", dm_ok:"Меню на день принято", dm_reset:"Вернул обычный рацион", prep_cooked_old:"Готово: порции в холодильнике, продукты списаны", rd_eat:"Порция съедена", rd_minus:"Порция убрана", rd_del:"Контейнер убран", prep_shop:"Добавлено в покупки", nb_add:"Добавлено в «Не покупаю»", dm_no:"Блюдо больше не предлагается", dm_reset:"Вернулся обычный рацион", chooser:()=>{const m=chMsg||"Блюдо заменено"; chMsg=""; return m}, rep_all:"День как вчера отмечен", rep_x:"Добавлено в съеденное",
   w_del:"Запись веса удалена", remove:"Продукт убран из приёма", shx_del:"Удалено из списка покупок", shx_sdel:"Набор удалён", st_del:"Убрано из «Дома»",
   t_exdel:"Упражнение удалено", t_delset:"Подход убран", x_quick:"Добавлено в съеденное"
 };

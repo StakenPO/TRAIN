@@ -9,9 +9,9 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   a.log('pm17 hint', await a.ev('[...document.querySelectorAll("#sheet .hint,#sheet .note")].map(x=>x.innerText).join(" || ")'));
   await a.shot('swap_sheet', false);
   const ch0 = await a.ev('homeOf("chicken")'), r0 = await a.ev('homeOf("rice")');
-  await a.click('[data-act=prep_cooked]'); await a.sleep(300);
+  await a.click('[data-act=prep_cooked]'); await a.sleep(100); await a.click('[data-act=ck_ok]'); await a.sleep(300);
   a.log('cooked: chicken', ch0,'->', await a.ev('homeOf("chicken")'), 'rice', r0, '->', await a.ev('homeOf("rice")'), 'basmati', await a.ev('stG(ownId("c_basmati"))'));
-  await a.click('[data-act=undo]'); await a.sleep(300);
+  await a.ev('(()=>{rdUncook(RD().slice(-1)[0]); commit()})()'); await a.sleep(300);
   // теперь кладём овощную смесь — брокколи заменится
   await a.ev('(()=>{stSet(ensureProd("veg"),750,"t"); commit()})()');
   await a.ev('sheetDbDish("pm17")'); await a.sleep(300);

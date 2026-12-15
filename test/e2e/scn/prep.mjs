@@ -14,9 +14,9 @@ export default async a => { await a.go(); await a.ev(`localStorage.setItem("rati
   const id = await a.ev('dishById([...document.querySelectorAll("[data-act=prep_n]")][0].dataset.id).id');
   const before = await a.ev('stG(ownId("chicken"))');
   await a.click('[data-act=prep_n][data-v="3"]'); await a.sleep(200);
-  await a.click('[data-act=prep_cooked]'); await a.sleep(300);
-  a.log('chicken', before, '->', await a.ev('stG(ownId("chicken"))'), 'toast', await a.ev('document.getElementById("toast").innerText.split("\\n")[0]'));
-  await a.click('[data-act=undo]'); await a.sleep(300); a.log('undo chicken', await a.ev('stG(ownId("chicken"))'));
+  await a.click('[data-act=prep_cooked]'); await a.sleep(100); await a.click('[data-act=ck_ok]'); await a.sleep(300);
+  a.log('chicken', before, '->', await a.ev('stG(ownId("chicken"))'), 'контейнер', await a.ev('RD().slice(-1)[0].n'));
+  await a.ev('(()=>{rdUncook(RD().slice(-1)[0]); commit()})()'); await a.sleep(300); a.log('undo chicken', await a.ev('stG(ownId("chicken"))'));
   // недостающее в покупки
   await a.ev(`sheetDbDish("pm4")`); await a.sleep(200); await a.click('[data-act=prep_shop]'); await a.sleep(300);
   a.log('shop extra', await a.ev('SH().extra.map(x=>(P(x.pid)||{}).name+" "+Math.round(x.g)).join(", ")'));
