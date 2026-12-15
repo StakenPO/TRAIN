@@ -10,8 +10,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.u
   if (p === '/') p = '/index.html';
   const f = path.join(base, p); if (!f.startsWith(base) || !fs.existsSync(f)) { r.writeHead(404); return r.end() }
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r) });
-const PORT = 5400 + Math.floor(Math.random()*500), DPORT = 9400 + Math.floor(Math.random()*500);
-await new Promise(res => srv.listen(PORT, '127.0.0.1', res));
+const DPORT = 9400 + Math.floor(Math.random()*500);
+await new Promise(res => srv.listen(0, '127.0.0.1', res)); const PORT = srv.address().port; // свободный порт выбирает система
 const prof = path.join(OUT, '_prof'); fs.rmSync(prof, { recursive: true, force: true });
 const chrome = spawn(process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--remote-debugging-port='+DPORT, '--user-data-dir=' + prof, '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));

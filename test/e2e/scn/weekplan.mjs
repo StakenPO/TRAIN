@@ -20,6 +20,7 @@ export const INV = `window.__inv=()=>{const e=[], E=S.eaten.date===dateKey?S.eat
  window.__fresh=()=>Object.fromEntries(Object.entries(S.dayMenus).flatMap(([iso,dm])=>dm.plan?dm.meals.filter(m=>!m.bind).map(m=>[iso+"|"+m.slot,JSON.stringify([m.dish,m.k,m.items])]):[]));
  window.__g=()=>Object.fromEntries(Object.entries(S.stock.items).map(([k,v])=>[k,v.g]).filter(x=>x[1]>0));
  window.__fill=(p,f)=>{const n={}; p.needs.forEach(x=>{const id=wpPid(x.pid); n[id]=(n[id]||0)+x.g}); Object.entries(n).forEach(([id,g])=>stPut(id,Math.ceil(g*(f||1))+5,"Покупка")); commit(false)}; 0`;
+const EQ0 = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 export default async a => {
   await a.send('Page.enable'); await a.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   const SEED = JSON.parse(fs.readFileSync(process.env.SEED, 'utf8')), RAW = JSON.stringify(build(SEED));
@@ -55,7 +56,7 @@ export default async a => {
   await reset(); await a.ev('(()=>{selDay=(todayIdx+2)%7; dmBuild(selDay); dmStore(dmDraft.iso,dmDraft.res); commit(false)})()');
   const c0 = await a.ev('JSON.stringify([S.dayMenus,needAhead(7)])'); await accept(); a.ok(await a.ev('JSON.stringify([S.dayMenus,needAhead(7)])') !== c0, 'план занял дни');
   a.ok((await J('wpCancel()')).ok && await a.ev('JSON.stringify([S.dayMenus,needAhead(7)])') === c0, 'отмена: прежнее меню и прежний резерв на месте'); a.ok(await a.ev('S.prep.ses.length===0&&!S.wplan'), 'готовок плана не осталось'); a.ok((await J('wpCancel()')).error === 'none', 'повторная отмена безопасна'); await inv('после отмены');
-  await accept(); { const d = (await own())[0]; await ACT('ses_n', { id: d.sid, k: d.key, v: '1' }) } await accept('{seed:7}'); a.ok((await own()).every(d => d.got.length === d.n), 'новый вариант: от прежних готовок не осталось и добавленных порций'); a.ok(await a.ev('wpOwn().every(({d})=>d.plan===S.wplan.id)'), 'новый вариант поверх плана: прежние готовки убраны'); await inv('другой вариант'); await a.ev('wpCancel()'); a.ok(await a.ev('JSON.stringify([S.dayMenus,needAhead(7)])') === c0, 'отмена второго варианта тоже возвращает исходное меню');
+  await accept(); { const d = (await own())[0]; await ACT('ses_n', { id: d.sid, k: d.key, v: '1' }); await accept('{seed:7}'); const L = await own(), x = L.find(z => z.key === d.key); /* с 6.3.4 добавленная вами порция не пропадает */ a.ok(x && x.sid === d.sid && x.date === d.date && x.dish === d.dish && x.n - x.got.length === 1, 'новый вариант: добавленная вами порция осталась'); a.ok(L.every(z => z.key === d.key || z.got.length === z.n), 'новый вариант: других порций от прежних готовок нет') } a.ok(await a.ev('wpOwn().every(({d})=>d.plan===S.wplan.id)'), 'новый вариант поверх плана: прежние готовки убраны'); await inv('другой вариант'); await a.ev('wpCancel()'); a.ok(await a.ev('JSON.stringify([S.dayMenus,needAhead(7)])') === c0, 'отмена второго варианта тоже возвращает исходное меню');
   // устаревший черновик
   await a.ev('window.D=wpDraft({})'); await a.ev('(()=>{rdAdd("Суп","",2,[["chicken",100]]); commit(false)})()'); const st0 = await a.ev('JSON.stringify(S)'); a.ok((await J('wpAccept(D)')).error === 'stale' && await a.ev('JSON.stringify(S)') === st0, 'черновик устарел после изменения контейнеров: не принят, данные прежние');
 
@@ -111,6 +112,7 @@ export default async a => {
   { await reset(); await accept(); const c = await J(`(()=>{const c=wpCells().find(c=>c.m.bind&&wpOwn().some(({d})=>d.key===c.m.bind.key&&d.n>=2)); return {iso:c.iso,slot:c.slot,key:c.m.bind.key,id:c.id}})()`), n0 = (await own()).find(x => x.key === c.key).n, all0 = await J('Object.fromEntries(wpCells().map(c=>[c.id,JSON.stringify(c.m)]))'), N0 = await J('needAhead(7)');
     const rec = await a.ev(`ALLDB.find(d=>d.m==="l"&&!wpCells().some(c=>c.m.dish===d.id)).id`);
     await a.ev(`(()=>{selDay=wdOf("${c.iso}"); ctx={s:S.slots.findIndex(s=>s.key==="${c.slot}")}})()`); await ACT('chooser', { r: rec }); // прежняя кнопка замены в «Рационе»
+    a.ok(EQ0(await J('Object.fromEntries(wpCells().map(c=>[c.id,JSON.stringify(c.m)]))'), all0), 'до подтверждения замена ничего не меняет'); await ACT('wm_ok');
     const all1 = await J('Object.fromEntries(wpCells().map(c=>[c.id,JSON.stringify(c.m)]))'); a.ok(Object.keys(all0).every(k => (all0[k] !== all1[k]) === (k === c.id)), 'замена меняет только выбранный приём'); a.ok(await a.ev(`dmMeal("${c.iso}","${c.slot}").dish==="${rec}"&&dmMeal("${c.iso}","${c.slot}").lock===true`), 'замена закреплена'); a.ok((await own()).find(x => x.key === c.key).n === n0 - 1, 'готовка стала на порцию меньше'); await inv('замена');
     const lk = await a.ev(`JSON.stringify(dmMeal("${c.iso}","${c.slot}"))`);
     // пересчёт дня и недели: закреплённое, готовки раньше начала и приготовленное не меняются
