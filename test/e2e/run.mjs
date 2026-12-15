@@ -5,17 +5,17 @@
 import { spawnSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..', '..');
 const ALL = ['compat','f2','fx','hist','empty','a11y','ob','wk','wk2','rc','rc4','rc5','fr','act','wks','pasta','fix','blank',
-  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49','recipes','compat50','stock','compat52','stock2','mealprep','compat100','library','catview','recipage','compat55'];
+  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49','recipes','compat50','stock','compat52','stock2','mealprep','compat100','library','catview','recipage','compat55','weekplan','planguard','compat61'];
 const list = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const SEED = process.env.SEED || path.join(ROOT, 'test', 'fixtures', 'seed.json');
 let bad = 0; const t0 = Date.now();
 // Прежние версии приложения для проверки совместимости: сборки из git
-// compat49 — коммит этапа 0B (кэш v49), compat50 — коммит этапа 1 (кэш v50), compat52 — этап 2 с исправлениями (кэш v52), compat100 — v1.0.0 (кэш v54), compat55 — этап 4 (кэш v55)
-const OLD = { compat49: ['774ef93', '_v49'], compat50: ['9564b81', '_v50'], compat52: ['4942766', '_v52'], compat100: ['11334b6', '_v54'], compat55: ['190e800', '_v55'] };
+// compat49 — коммит этапа 0B (кэш v49), compat50 — коммит этапа 1 (кэш v50), compat52 — этап 2 с исправлениями (кэш v52), compat100 — v1.0.0 (кэш v54), compat55 — этап 4 (кэш v55), compat61 — этап 6.1 (кэш v58)
+const OLD = { compat49: ['774ef93', '_v49'], compat50: ['9564b81', '_v50'], compat52: ['4942766', '_v52'], compat100: ['11334b6', '_v54'], compat55: ['190e800', '_v55'], compat61: ['85c8c01', '_v58'] };
 function oldBuild([ref, name]) { const dir = path.join(HERE, 'out', name); fs.mkdirSync(dir, { recursive: true });
-  for (const f of ['index.html', 'menu.js', 'products.js', 'recipes.js', 'stock.js', 'prep.js', 'sw.js', 'manifest.webmanifest', 'html5-qrcode.min.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
+  for (const f of ['index.html', 'menu.js', 'products.js', 'recipes.js', 'stock.js', 'prep.js', 'library.js', 'sw.js', 'manifest.webmanifest', 'html5-qrcode.min.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
     const g = spawnSync('git', ['show', ref + ':' + f], { cwd: ROOT, maxBuffer: 1 << 26 });
-    if (g.status !== 0) { if (f === 'products.js' || f === 'recipes.js' || f === 'stock.js' || f === 'prep.js') continue; throw new Error('git show ' + f) } fs.writeFileSync(path.join(dir, f), g.stdout) }
+    if (g.status !== 0) { if (f === 'products.js' || f === 'recipes.js' || f === 'stock.js' || f === 'prep.js' || f === 'library.js') continue; throw new Error('git show ' + f) } fs.writeFileSync(path.join(dir, f), g.stdout) }
   return dir }
 for (const n of list) {
   const out = path.join(HERE, 'out', n);

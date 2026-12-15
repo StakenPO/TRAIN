@@ -40,6 +40,13 @@ eq(PR.portion([{ pid: 'a', use: 100 }], 0, 500), null, 'ноль порций �
   eq(v3, { '2026-12-15': {} }, 'занятые контейнером и съеденные приёмы не занимаются; просроченное не размещается');
   const v4 = PR.alloc({ today: T, slots: sl, horizon: 7, batches: [{ from: '2026-12-25', exp: '2026-12-28', n: 3 }] });
   eq(v4, {}, 'готовка за пределами недели меню не занимает'); }
+// 5. План недели: порции по названным приёмам; вечерняя готовка не кормит в обед того же дня
+{ const T = '2026-12-15', sl = ['lunch', 'dinner'], c = (iso, pos) => ({ iso, pos }), A = [c(T, 0), c(T, 1), c('2026-12-16', 0), c('2026-12-17', 1)];
+  eq(PR.assign({ n: 3, from: T, fromPos: 1, exp: '2026-12-17', cells: A }), ['early', null, null, null], 'вечером: обед дня готовки — рано, порцию не тратит');
+  eq(PR.assign({ n: 2, from: T, fromPos: 0, exp: '2026-12-17', cells: A }), [null, null, 'none', 'none'], 'порций меньше — пусты последние приёмы');
+  eq(PR.assign({ n: 9, from: '2026-12-16', fromPos: 0, exp: '2026-12-16', cells: A }), ['early', 'early', null, 'late'], 'до готовки и после срока');
+  eq(PR.assign({ n: 1.9, from: T, exp: null, cells: A }), [null, 'none', 'none', 'none'], 'неполная порция приём не накрывает'); eq(PR.assign({ n: 2 }), [], 'нет приёмов');
+  eq(PR.alloc({ today: T, slots: sl, batches: [{ from: T, fromPos: 1, exp: '2026-12-16', n: 3 }] }), { '2026-12-15': { dinner: 1 }, '2026-12-16': { lunch: 1, dinner: 1 } }, 'раскладка вечерней готовки — с ужина'); }
 eq([PR.isoAdd('2026-12-31', 1), PR.days('2026-12-30', '2027-01-02')], ['2027-01-01', 3], 'даты через год');
 
 console.log(`OK: Meal Prep, ${n} проверок`);

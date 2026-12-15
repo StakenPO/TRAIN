@@ -187,7 +187,7 @@ for (let s = 1; s <= 25; s++) { const I = mk({ seed: s, stock: s % 2 ? { chicken
   const mine = JSON.parse(JSON.stringify(p)), q = mine.days[2].meals[0]; q.items = [['egg', 137]]; q.lock = true; const z = P.repair(I, mine, { type: 'week', from: DAY0 }); eq(find(z, iso(2), 'breakfast').items, [['egg', 137]], 'свои граммы переживают пересчёт') }
 
 /* ---------- 12. Существующее не изменено ---------- */
-{ const snap = JSON.stringify(MENU.DISHES) + JSON.stringify(LIB.DISHES); P.build(mk({})); ok(JSON.stringify(MENU.DISHES) + JSON.stringify(LIB.DISHES) === snap, 'рецепты и каталог не изменены'); ok(!/planner\.js|PLANNER/.test(html + fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')), 'к приложению не подключён') }
+{ const snap = JSON.stringify(MENU.DISHES) + JSON.stringify(LIB.DISHES); P.build(mk({})); ok(JSON.stringify(MENU.DISHES) + JSON.stringify(LIB.DISHES) === snap, 'рецепты и каталог не изменены'); ok(/<script src="planner\.js">/.test(html) && /"\.\/planner\.js"/.test(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')), 'подключён к странице и работает без сети (до этапа 6.2 здесь проверялось, что модуль не подключён)') }
 
 const head = ['Норма или условие', 'недель', '±5 %', '±10 %', 'белок≥95 %', 'день «ok»', 'откл. 50 %', '95 %', 'макс', 'осн. блюд', 'повтор', '×1,5', '€', 'мс 50 %/макс'];
 [head].concat(table).forEach(r => console.log(r.map((x, i) => String(x)[i ? 'padStart' : 'padEnd'](i ? 11 : 20)).join(' ')));

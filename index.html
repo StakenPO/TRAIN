@@ -1135,6 +1135,7 @@ img{max-width:100%}
 <script src="library.js"></script>
 <script src="stock.js"></script>
 <script src="prep.js"></script>
+<script src="planner.js"></script>
 <script>
 /* ---------- Стартовый шаблон (ваш текущий план) ---------- */
 const DEFAULT = {
@@ -1341,6 +1342,7 @@ function fix(s){ // защитить от неполных или старых �
   if(!Array.isArray(s.dislike)) s.dislike=[];
   if(!Array.isArray(s.noBuy)) s.noBuy=["c_eggwhite"];
   if(!Array.isArray(s.baseSchedule)||s.baseSchedule.length!==7) s.baseSchedule=clone(d.schedule);
+  if(s.wplan!==undefined&&(!s.wplan||typeof s.wplan!=="object"||!s.wplan.id)) delete s.wplan;
   s.v=1; return s;
 }
 /* ---------- Версия схемы данных и миграции ----------
@@ -1435,7 +1437,7 @@ function fixRoot(r){ migFail=[];
   if(!r.accounts[r.active]) r.active=Object.keys(r.accounts)[0];
   r.updatedAt=r.updatedAt||0; return r;
 }
-function useRoot(r){ROOT=fixRoot(r); S=ROOT.accounts[ROOT.active].state}
+function useRoot(r){ROOT=fixRoot(r); S=ROOT.accounts[ROOT.active].state; try{wpSync()}catch(e){console.error(e)}} // план недели: прошедшие приёмы и готовки — сразу, не дожидаясь сохранения
 function saveLocal(){arcCapture(ROOT); let ok=true; try{localStorage.setItem("ration_v2",JSON.stringify(ROOT))}catch(e){ok=false} if(ok===saveFail){saveFail=!ok; saveWarn()}}
 const PRE_KEY="ration_v2_before_dishdb";
 function preCopy(){try{const x=JSON.parse(localStorage.getItem(PRE_KEY)||"null"); return x&&x.data?x:null}catch(e){return null}}
@@ -2042,7 +2044,8 @@ function dmBuild(d,lock){const iso=isoOfDay(d), o=menuOpt(d,iso,{lock:lock||{}})
   dmDraft={d,iso,T:o.T,part:o.slots.length<S.slots.length,res}; return dmDraft.res}
 // Заменить одно блюдо, остальные оставить; граммы всего дня пересчитываются заново
 function dmRelock(meals,si,dishId){const lock={}; meals.forEach(m=>lock[m.key||m.slot]=m.dish&&m.dish.id||m.dish); if(si!=null) lock[S.slots[si].key]=dishId; return lock}
-function dmStore(iso,res){const old=DM(iso), keep=iso===isoToday()&&old?old.meals.filter(m=>S.eaten.done.includes(m.slot)):[];
+function dmStore(iso,res){if(wpDay(iso)) return false; // день принятого плана недели прежние планировщики не перезаписывают
+  const old=DM(iso), keep=iso===isoToday()&&old?old.meals.filter(m=>S.eaten.done.includes(m.slot)):[];
   S.dayMenus[iso]={created:Date.now(),cost:res.cost+keep.reduce((a,m)=>a+(m.cost||0),0),
   meals:keep.concat(Object.entries(rdAlloc()[iso]||{}).filter(([k])=>!keep.some(x=>x.slot===k)).map(([k,id])=>{const b=rdById(id); return b?{slot:k,dish:"rd:"+b.id,name:b.name,ready:b.id,cost:0,items:b.items.map(([pid,g])=>({pid,g}))}:null}).filter(Boolean))
     .concat(res.meals.filter(ml=>!keep.some(k=>k.slot===ml.key)&&!(rdAlloc()[iso]||{})[ml.key]).map(ml=>({slot:ml.key,dish:ml.dish.id,name:ml.dish.name,left:!!ml.left,cost:ml.cost,items:ml.items.map(([cid,g])=>({pid:stockSub(cid,g)||ensureProd(cid),g})).reduce((acc,it)=>{const x=acc.find(y=>y.pid===it.pid); if(x) x.g+=it.g; else acc.push(it); return acc},[])})))}; // одинаковые после замены (брокколи и фасоль → овощная смесь) складываем
@@ -4157,22 +4160,23 @@ const rdById=id=>RD().find(b=>b.id===id);
 function rdAdd(name,dish,n,items){const mac=sumItems(items.map(([pid,g])=>({pid,g})));
   const b={id:uid("rd"),name,dish:dish||null,n,items,mac:mac.map(v=>Math.round(v*10)/10),made:isoToday(),exp:isoAdd(isoToday(),3),skip:[]}; RD().push(b); return b}
 // вернуть списанное: продукт в запасы или порцию в контейнер
-function unUse(id,g,why,parts,rev){if(String(id).startsWith("ready:")){const b=rdById(String(id).slice(6)); if(b) b.n=Math.round((b.n+num(g))*100)/100; return} stBack(id,g,why,parts,rev)}
+function unUse(id,g,why,parts,rev){if(String(id).startsWith("ready:")){let b=rdById(String(id).slice(6)); if(!b&&parts&&parts.box){b=Object.assign(clone(parts.box),{n:0}); RD().push(b)} if(b) b.n=Math.round((b.n+num(g))*100)/100; return} stBack(id,g,why,parts,rev)}
 const RD_SLOTS=()=>{const k=S.slots.map(s=>s.key).filter(k=>k==="lunch"||k==="dinner"); return k.length?k:S.slots.slice(1,2).map(s=>s.key)};
 // какие порции в какой день и приём: {iso:{slot:batchId}}; ближайший срок — первым
-function rdAlloc(){const out={}, today=isoToday(), done=S.eaten&&S.eaten.date===dateKey?S.eaten.done:[], sl=RD_SLOTS();
-  RD().filter(b=>b.n>=0.99&&b.exp>=today&&!rdFrozen(b)).sort((a,b)=>a.exp<b.exp?-1:a.exp>b.exp?1:0).forEach(b=>{let left=Math.floor(b.n+1e-9);
-    for(let k=0;k<7&&left>0;k++){const iso=isoAdd(today,k); if(iso>b.exp) break; const o=out[iso]=out[iso]||{};
+function rdAlloc(){const out={}, today=isoToday(), done=S.eaten&&S.eaten.date===dateKey?S.eaten.done:[], sl=RD_SLOTS(), held=wpHeld();
+  wpCells().forEach(({iso,slot,m})=>{if(m.ready) (out[iso]=out[iso]||{})[slot]=m.ready}); // дни плана: порции стоят там, где их поставил план
+  RD().filter(b=>b.n>=0.99&&b.exp>=today&&!rdFrozen(b)).sort((a,b)=>a.exp<b.exp?-1:a.exp>b.exp?1:0).forEach(b=>{let left=Math.floor(b.n+1e-9)-(held["rd|"+b.id]||0);
+    for(let k=0;k<7&&left>0;k++){const iso=isoAdd(today,k); if(iso>b.exp) break; if(wpDay(iso)) continue; const o=out[iso]=out[iso]||{};
       const per=left>daysBetween(iso,b.exp)+1?2:1;
       for(let j=0;j<per&&left>0;j++){const key=sl.find(x=>!o[x]&&!(iso===today&&done.includes(x))&&!(b.skip||[]).includes(iso+"|"+x)); if(!key) break; o[key]=b.id; left--}}});
   return out}
 // меню на дни: если раскладка порций поменялась (приготовили, съели не по плану) — пересобрать только эти приёмы
-function rdReplan(iso,slots){const dm=DM(iso); if(!dm) return; const d=wdOf(iso), lock=dmAsLock(iso), home=!!dm.home;
+function rdReplan(iso,slots){const dm=DM(iso); if(!dm||wpDay(iso)) return; const d=wdOf(iso), lock=dmAsLock(iso), home=!!dm.home;
   slots.forEach(k=>delete lock[k]); Object.keys(lock).forEach(k=>{if(String(lock[k]).startsWith("rd:")) delete lock[k]});
   const o=menuOpt(d,iso,{lock,tries:25}); o.dishes=o.dishes.concat(dmHsDishes(iso),home?homeDishes():[]);
   const res=MENU.planDay(o)||{meals:[],cost:0}; dmStore(iso,res); if(home) S.dayMenus[iso].home=true}
-function rdSync(){if(!RD().length&&!Object.values(S.dayMenus||{}).some(dm=>dm.meals.some(m=>m.ready))) return; const al=rdAlloc(), today=isoToday();
-  wkIsos().forEach(iso=>{const dm=DM(iso); if(!dm) return; const want=al[iso]||{}, have={};
+function rdSync(){wpSync(); if(!RD().length&&!Object.values(S.dayMenus||{}).some(dm=>dm.meals.some(m=>m.ready))) return; const al=rdAlloc(), today=isoToday();
+  wkIsos().forEach(iso=>{const dm=DM(iso); if(!dm||wpDay(iso)) return; const want=al[iso]||{}, have={};
     dm.meals.forEach(m=>{if(m.ready&&!(iso===today&&S.eaten.done.includes(m.slot))) have[m.slot]=m.ready});
     const diff=[...new Set([...Object.keys(want),...Object.keys(have)])].filter(k=>want[k]!==have[k]&&!(iso===today&&S.eaten.done.includes(k)));
     if(diff.length) rdReplan(iso,diff)});
@@ -4182,11 +4186,11 @@ function rdSync(){if(!RD().length&&!Object.values(S.dayMenus||{}).some(dm=>dm.me
 /* списание при «Съел» и при еде вне плана */
 function stockEatSlot(key){
   const s=ST(), k=isoToday()+"|"+key, slot=S.slots.find(x=>x.key===key); if(!slot) return; ensureToday();
-  if(S.eaten.done.includes(key)){ if(s.used[k]) return; const used=[];
+  if(S.eaten.done.includes(key)){ if(s.used[k]) return; const used=[]; wpEat(key,true);
     const pf=partOf(key), dm=dmMeal(isoToday(),key), rb=dm&&dm.ready?rdById(dm.ready):null;
-    if(dm&&dm.ready){ if(rb&&pf>0){const t=Math.min(rb.n,pf); rb.n=Math.round((rb.n-t)*100)/100; used.push(["ready:"+rb.id,t])} }
+    if(dm&&dm.ready){ if(rb&&pf>0){const t=Math.min(rb.n,pf); const was=clone(rb); rb.n=Math.round((rb.n-t)*100)/100; used.push(["ready:"+rb.id,t].concat(rb.n>0.01?[]:[{box:was}]))} }
     else mealFor(slot,todayIdx).items.forEach(it=>used.push(...stTakeGroup(it.pid,num(it.g)*pf,"Съел: "+slot.name))); s.used[k]=used;
-  } else if(s.used[k]){ s.used[k].forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: "+slot.name,pt,e)); delete s.used[k] }
+  } else if(s.used[k]){ s.used[k].forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: "+slot.name,pt,e)); delete s.used[k]; wpEat(key,false) }
   Object.keys(s.used).forEach(x=>{if(daysBetween(x.split("|")[0],isoToday())>3) delete s.used[x]});
 }
 function stockForExtra(x){
@@ -4252,11 +4256,13 @@ function rdUncookCheck(x){if(!x.op||!(num(x.n0)>0)) return {ok:false,why:"Это
   const f=Math.max(0,Math.min(1,num(x.n)/num(x.n0))); if(f<=0) return {ok:false,why:"Все порции уже съедены или выброшены — возвращать нечего."};
   if(!E.length) return {ok:false,why:Array.isArray(x.src)?"Из запасов ничего не списывалось — возвращать нечего.":"Записи о приготовлении не найдены в журнале."};
   return {ok:true,f,E,share:f>=0.999?"всё":Math.round(f*100)+"%"}}
-function rdUncook(x){const c=rdUncookCheck(x); if(!c.ok) return 0; let n=0;
+function rdUncook(x){const c=rdUncookCheck(x); if(!c.ok) return 0; let n=0; const left=num(x.n);
   c.E.forEach(e=>{const parts=(e.lots||[]).map(([l,g,exp,inn])=>[l,Math.round(-num(g)*c.f*10)/10,exp||null,inn||null]).filter(p=>p[1]>0);
     if(!parts.length) return; const it=stIt(e.pid); STOCK.putBack(it,parts);
     stLog(e.pid,parts.reduce((a,p)=>a+p[1],0),"Отмена: "+e.why,parts.map(p=>[p[0],p[1],p[2],p[3]]),{rev:e.id,op:x.op,rd:x.id}); n++});
-  x.undone=isoToday(); x.n=0; return n}
+  x.undone=isoToday(); x.n=0;
+  wpReopen(x,left);
+  return n}
 function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const today=isoToday(), dl=daysBetween(today,b.exp);
   const open=S.slots.filter(s=>!S.eaten.done.includes(s.key));
   openSheet(esc(b.name),`<div class="chips">${macChips(b.mac)}</div>
@@ -4274,8 +4280,8 @@ function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const tod
 function rdEat(id,k){const b=rdById(id); if(!b||b.n<0.01) return; ensureToday(); const dm=k?dmMeal(isoToday(),k):null;
   if(dm&&dm.ready===b.id){ if(!S.eaten.done.includes(k)){S.eaten.done.push(k); stockEatSlot(k)} return }
   if(k) setPart(k,0); // плановый приём не ели — его продукты не списываются, подгонка дня считает порцию
-  const t=Math.min(1,b.n); b.n=Math.round((b.n-t)*100)/100;
-  addExtra({name:b.name,kcal:b.mac[0]*t,p:b.mac[1]*t,f:b.mac[2]*t,c:b.mac[3]*t,ready:b.id,used:[["ready:"+b.id,t]]})}
+  const t=Math.min(1,b.n), was=clone(b); b.n=Math.round((b.n-t)*100)/100;
+  addExtra({name:b.name,kcal:b.mac[0]*t,p:b.mac[1]*t,f:b.mac[2]*t,c:b.mac[3]*t,ready:b.id,used:[["ready:"+b.id,t].concat(b.n>0.01?[]:[{box:was}])]})}
 /* ==================== MEAL PREP: сессии готовки ====================
    S.prep={ses:[сессия], keep:{блюдо:дней}}. Сессия {id,date,at,dishes:[{key,dish,name,n,items:[[cid,pid,г на порцию]],portion,done}]}.
    Резерв один на всё: пока блюдо не приготовлено, его ингредиенты в резерве на день готовки, а будущие порции занимают
@@ -4297,9 +4303,11 @@ function prepOpen(){const today=isoToday(); return PRP().ses.flatMap(s=>(s.dishe
 function prepKeep(d){const k=PRP().keep[d.dish]; if(num(k)>0) return {days:num(k),why:"как в прошлый раз для этого блюда"};
   return PREP.keepFor([d.name].concat((d.items||[]).filter(x=>num(x[2])>5).map(x=>ruOf(P(x[1])||srcOf(x[0])))))}
 // какие приёмы займут будущие порции (после настоящих контейнеров)
-function prepVirt(){const O=prepOpen(); if(!O.length) return {}; const today=isoToday();
-  return PREP.alloc({today,slots:RD_SLOTS(),taken:rdAlloc(),done:S.eaten&&S.eaten.date===dateKey?S.eaten.done:[],
-    batches:O.map(({d,day})=>{const from=isoAdd(today,day); return {from,exp:isoAdd(from,prepKeep(d).days),n:d.n}})})}
+function prepVirt(){const O=prepOpen(); if(!O.length) return {}; const today=isoToday(), taken=rdAlloc(), held=wpHeld();
+  wkIsos().filter(wpDay).forEach(iso=>{taken[iso]=Object.fromEntries(RD_SLOTS().map(k=>[k,1]))}); // в дни плана чужие порции не встают
+  const out=PREP.alloc({today,slots:RD_SLOTS(),taken,done:S.eaten&&S.eaten.date===dateKey?S.eaten.done:[],
+    batches:O.map(({s,d,day})=>{const from=isoAdd(today,day); return {from,fromPos:wpFromPos(s),exp:isoAdd(from,prepKeep(d).days),n:num(d.n)-(held["ses|"+s.id+"|"+d.key]||0)}})});
+  wpCells().forEach(({iso,slot,m})=>{if(m.bind&&m.bind.ses&&!m.ready&&!m.short) (out[iso]=out[iso]||{})[slot]=1}); return out}
 // ингредиенты незавершённой готовки в дни [from,to)
 function prepNeed(need,from,to){prepOpen().forEach(({d,day})=>{if(day<from||day>=to) return;
   (d.items||[]).forEach(x=>{const pid=prepPid(x); if(pid) need[pid]=(need[pid]||0)+num(x[2])*num(d.n)})}); return need}
@@ -4325,6 +4333,181 @@ function sheetSes(id){const s=sesById(id); if(!s) return; const today=isoToday()
       return `<div class="ckrow"><div class="prow" style="cursor:default;padding:0"><span class="w"><span class="n">${p?nameHtml(p):esc(pid)}</span><span class="h${miss>0.5?" t-warn":""}">${miss>0.5?"не хватает "+(p?stAmt(p,miss):r(miss)+" г")+" — уже в покупках":"есть, отложено"}</span></span><span class="shi-r num">${p?stAmt(p,g):r(g)+" г"}</span></div></div>`}).join("")}</div>`:""}
     <button class="btn danger block" data-act="ses_del" data-id="${esc(s.id)}">${Dn.length?"Убрать неприготовленное":"Удалить готовку"}</button>
     <div class="note">Пока блюдо не приготовлено, его продукты отложены: «Что приготовить» их не предлагает, в покупках они учтены, а будущие порции уже занимают обеды и ужины после дня готовки.</div>`)}
+/* ==================== ПЛАН НЕДЕЛИ (planner.js): порции, резерв, готовка ====================
+   S.wplan={v,id,rev,src,seed,created,from,until,rules,prev}: сам план лежит в обычных S.dayMenus (метка dm.plan) и S.prep.ses (метка dish.plan).
+   Приём знает, откуда его порция: bind:{ses,key} — готовка, bind:{rd} — контейнер; rec — состав по рецепту.
+   Готовка плана знает приёмы, которые она накрывает: got ["дата|приём"], n — порций. Всё остальное выводит wpSync():
+     блюдо ещё не приготовлено — продукты в резерве за готовкой, приём их не резервирует;
+     приготовлено — приём переходит на контейнер (ready) с фактическим составом;
+     порции не хватило, не доживёт или готовки нет — приём пустой (short: none | late | early | frozen), другие блюда не меняются.
+   Дни плана не трогают rdSync, rdReplan и autoFit. Граммы — только по рецепту ×1 или ×1,5.
+   Черновик (wpDraft) ничего не записывает; запись — только wpAccept, wpSetMeal, wpSetCook, wpCancel. */
+const WP=()=>S.wplan&&typeof S.wplan==="object"&&S.wplan.id?S.wplan:null;
+const wpDay=iso=>{const W=WP(), dm=DM(iso); return !!(W&&dm&&dm.plan===W.id)};
+const wpDone=iso=>iso===isoToday()&&S.eaten&&S.eaten.date===dateKey?S.eaten.done:[];
+const wpOwn=()=>PRP().ses.flatMap(s=>(s.dishes||[]).filter(d=>d.plan&&!d.done).map(d=>({s,d})));
+// приёмы плана, которые ещё впереди: [{iso,slot,id,pos,m}], pos — место среди обеда и ужина
+function wpCells(){const out=[], sl=RD_SLOTS(); if(WP()) wkIsos().forEach(iso=>{if(!wpDay(iso)) return; const dn=wpDone(iso);
+  S.slots.forEach(s=>{const m=dmMeal(iso,s.key); if(m&&!dn.includes(s.key)) out.push({iso,slot:s.key,id:iso+"|"+s.key,pos:sl.indexOf(s.key),m})})}); return out}
+// с какого приёма готовка кормит в свой день: вечером — с последнего (ужин), иначе с первого
+const wpFromPos=s=>s.when==="evening"&&s.date>=isoToday()?Math.max(0,RD_SLOTS().length-1):0;
+// убрать пустые готовки плана
+function wpTidy(){const p=PRP(); p.ses.forEach(s=>{if(s.plan) s.dishes=(s.dishes||[]).filter(d=>d.done||!d.plan||num(d.n)>0)}); p.ses=p.ses.filter(s=>!s.plan||s.dishes.length)}
+function wpClose(){wpOwn().forEach(({d})=>{delete d.plan; delete d.got}); PRP().ses.forEach(s=>{delete s.plan}); delete S.wplan}
+function wpSync(){const W=WP(); if(!W) return; const today=isoToday(), L=wpCells();
+  if(!wkIsos().some(wpDay)){wpOwn().forEach(({d})=>{d.n=Math.max(0,num(d.n)-(d.got||[]).length)}); wpTidy(); wpClose(); return} // дни плана прошли или все заменены
+  // приём заменён, пропущен или прошёл — готовка плана становится на порцию меньше, её продукты освобождаются
+  wpOwn().forEach(({s,d})=>{const ids=new Set(L.filter(c=>c.m.bind&&c.m.bind.ses===s.id&&c.m.bind.key===d.key).map(c=>c.id)), got=d.got||[], left=got.filter(x=>ids.has(x));
+    if(left.length<got.length){d.n=Math.max(0,num(d.n)-(got.length-left.length)); d.got=left}});
+  wpTidy();
+  const G=new Map(); L.forEach(c=>{const b=c.m.bind; if(!b) return; let k="", x=null;
+    if(b.rd){k="rd|"+b.rd; x={box:rdById(b.rd)}} else {const s=sesById(b.ses), d=sesDish(s,b.key); if(d&&d.done){k="rd|"+d.done.rd; x={box:rdById(d.done.rd)}} else {k="ses|"+b.ses+"|"+b.key; x=d?{s,d}:{}}}
+    if(!G.has(k)) G.set(k,Object.assign(x,{cells:[]})); G.get(k).cells.push(c)});
+  G.forEach(x=>{const b=x.box, fz=rdFrozen(b), from=x.d&&x.s.date>today?x.s.date:today;
+    const why=PREP.assign({n:b?(fz?0:b.n):x.d?x.d.n:0,from,fromPos:x.d?wpFromPos(x.s):0,exp:b?(fz?null:b.exp):x.d?isoAdd(from,prepKeep(x.d).days):null,cells:x.cells});
+    if(x.d&&x.d.plan) x.d.got=x.cells.filter((c,i)=>!why[i]).map(c=>c.id);
+    x.cells.forEach((c,i)=>{const m=c.m; if(!why[i]){delete m.short; if(b){m.ready=b.id; m.items=b.items.map(([pid,g])=>({pid,g}))} else {delete m.ready; m.items=clone(m.rec.items)}}
+      else {delete m.ready; m.short=fz?"frozen":why[i]; m.items=[]}})})}
+// порции контейнеров и готовок, уже стоящие в днях плана: {"rd|id" | "ses|id|key": сколько}
+function wpHeld(){const out={}; wpCells().forEach(({m})=>{if(m.short) return; const k=m.ready?"rd|"+m.ready:m.bind&&m.bind.ses?"ses|"+m.bind.ses+"|"+m.bind.key:""; if(k) out[k]=(out[k]||0)+1}); return out}
+/* «Съел» до отметки «Приготовил»: сырьё этой порции списывается сейчас, поэтому готовка становится на порцию меньше — иначе оно спишется второй раз */
+function wpEat(key,on){const iso=isoToday(), m=dmMeal(iso,key); if(!m||!wpDay(iso)) return;
+  if(on){if(m.raw||m.ready||m.short||!m.bind||!m.bind.ses) return; const s=sesById(m.bind.ses), d=sesDish(s,m.bind.key); if(!d||d.done||!d.plan&&!(partOf(key)>0)) return;
+    m.raw={date:s.date,at:s.at,when:s.when||null,plan:s.plan||null,d:clone(d)}; d.n=Math.max(0,num(d.n)-1); if(d.got) d.got=d.got.filter(x=>x!==iso+"|"+key); return}
+  const w=m.raw; if(!w) return; delete m.raw; let s=sesById(m.bind.ses), d=sesDish(s,m.bind.key); if(d&&d.done) return;
+  if(!d){if(!w.d.plan) return; if(!s){s={id:m.bind.ses,date:w.date,at:w.at,dishes:[],plan:w.plan}; if(w.when) s.when=w.when; PRP().ses.push(s)} d=Object.assign({},w.d,{n:0,got:[]}); s.dishes.push(d)}
+  d.n=num(d.n)+1; if(d.got) d.got.push(iso+"|"+key)}
+
+/* ---------- Данные для планировщика ---------- */
+// исключённые продукты: «Не покупаю» и «Не использовать в подборе» — сам продукт, его запись в справочнике и ваши продукты из неё
+function wpBan(){const out=new Set(nbSet()); ST().excl.forEach(id=>{out.add(id); const p=P(id); if(p&&p.catId) out.add(p.catId)}); S.products.forEach(q=>{if(out.has(q.catId)) out.add(q.id)}); return out}
+// какой ваш продукт встанет вместо продукта рецепта: замена из дома — только если она не исключена. Одинаково в черновике и в принятом плане
+function wpSub(cid,ban){const s=stockSub(cid,100); return s&&!(ban||wpBan()).has(s)?s:ownId(cid)}
+const wpPid=cid=>wpSub(cid)||ensureProd(cid);
+const wpKeyId=k=>String(k).startsWith("g:")?String(k).slice(2):k;
+// отпечаток того, от чего зависит план: изменилось — черновик устарел
+function wpSig(){const W=WP(); return JSON.stringify([isoToday(),wpDone(isoToday()),S.slots.map(s=>s.key),W?[W.id,W.rev]:0,RD().map(b=>[b.id,Math.floor(num(b.n)+1e-9),b.exp,rdFrozen(b)]),
+  prepOpen().map(({s,d})=>[s.id,s.date,d.key,d.dish,d.n]),wpCells().map(({id,m})=>[id,m.dish,m.k,!!m.lock,m.short||0])])}
+const wpUntil=o=>o.repair?WP().until:isoAdd(isoToday(),6);
+function wpInput(o){o=o||{}; ensureToday(); const today=isoToday(), W=WP(), sh=slotShares(todayIdx), main=RD_SLOTS(), until=wpUntil(o), pf=S.profile, ban=wpBan(), fixed={}, needs=[], supply=[];
+  const rules=Object.assign({cooks:3,when:"evening",budget:pf.menuBudget||"mid",maxT:{fast:20,mid:45}[pf.menuTime||"mid"]||0,maxCost:{cheap:1.5,mid:3}[pf.menuBudget||"mid"]||0},pf.menuWkAny!==false?{maxTW:0}:{},o.repair&&W.rules||{},o.rules||{});
+  const slots=S.slots.map((s,i)=>({key:s.key,share:sh[i]})).filter(x=>x.share>=0.03), dn=wpDone(today);
+  if(dn.length){fixed[today]={}; dn.forEach(k=>{const s=S.slots.find(x=>x.key===k); if(!s) return; const v=mealFor(s,todayIdx); fixed[today][k]={kind:"eaten",name:v.name,mac:sumItems(v.items).map(x=>x*partOf(k))}})}
+  const extra=extrasToday().reduce((a,x)=>add(a,exMac(x)),Z());
+  // дни вне плана (при пересчёте) не меняются, их продукты — чужой резерв
+  if(o.repair){const vt=prepVirt(); wkIsos().filter(iso=>iso<=until&&!wpDay(iso)).forEach(iso=>{const f=fixed[iso]=fixed[iso]||{}; S.slots.forEach(s=>{if(f[s.key]) return; f[s.key]={kind:"out"}; if(vt[iso]&&vt[iso][s.key]) return;
+    const v=mealOnDate(s,iso); (v&&!v.ready?v.items:[]).forEach(it=>needs.push({pid:it.pid,g:num(it.g),iso}))})})}
+  RD().filter(b=>!rdFrozen(b)&&b.exp>=today&&b.n>=0.99).forEach(b=>supply.push({id:"rd|"+b.id,kind:"ready",dish:b.dish||null,name:b.name,mac:(b.items||[]).length?ckMac(b.items):b.mac,n:b.n,exp:b.exp}));
+  // чужие готовки: порции встают в план, продукты — в резерве за готовкой. Готовки плана переносятся через wpCurrent, здесь — только добавленные вами порции сверх приёмов
+  prepOpen().forEach(({s,d,day})=>{const iso=isoAdd(today,day), n=d.plan?(o.repair?num(d.n)-(d.got||[]).length:0):num(d.n); if(!(n>0)) return;
+    (d.items||[]).forEach(x=>needs.push({pid:prepPid(x)||x[0],g:num(x[2])*n,iso})); if(d.plan) return;
+    supply.push({id:"ses|"+s.id+"|"+d.key,kind:"planned",dish:d.dish||null,name:d.name,mac:ckMac(d.items.map(x=>[prepPid(x)||x[0],x[2]])),n,from:iso,fromSlot:rules.when==="day"?main[0]:main[main.length-1],exp:isoAdd(iso,prepKeep(d).days)})});
+  const stock={}; Object.keys(ST().items).forEach(id=>{if(!P(id)||ban.has(id)||!(stG(id)>0)) return; const k=grpKey(id); stock[k]=(stock[k]||[]).concat(STOCK.live(stIt(id)).map(l=>({id:id+"/"+l.id,g:num(l.g),exp:l.exp||null,in:l.in||""})))});
+  const subs=new Map(), seen=new Set(), dishes=ALLDB.concat(ownRecs()).filter(d=>!seen.has(d.id)&&seen.add(d.id)).map(d=>{const items=d.items.filter(x=>num(x[1])>0).map(([c,g])=>[c,num(g)]); return {id:d.id,name:d.name,m:d.m,t:num(d.t),items,keep:prepKeep({dish:d.id,name:d.name,items:items.map(([c,g])=>[c,null,g])}).days}});
+  const recent=[]; for(let k=1;k<=3;k++){const dm=DM(isoAdd(today,-k)); if(dm) dm.meals.forEach(m=>{if(m.dish) recent.push(m.dish)})}
+  return {today,days:daysBetween(today,until)+1,seed:o.seed||1,slots,main,target:iso=>{const T=dayTarget(wdOf(iso)); return {kcal:T.kcal,p:T.p,f:T.f,c:T.c,fMax:T.f+15}},ate:{[today]:extra},
+    dishes,prod:id=>{if(!subs.has(id)) subs.set(id,P(wpSub(id,ban))||srcOf(id)); return subs.get(id)},fits:dishFits,price:id=>priceOf(wpKeyId(id)),pack:(id,g)=>{const b=buyPlan(srcOf(wpKeyId(id)),g); return b?b.g:g},ident:grpKey,dayMax:dayMaxGOf,stock,needs,supply,fixed,rules,fav:(S.favRec||[]).slice(),recent,
+    // исключения — по самому продукту, а не по всей группе замен: «без кабачка» не значит «без овощей»
+    exclude:{products:[],dishes:(S.dislike||[]).concat(dishes.filter(d=>d.items.some(([c])=>ban.has(c)||ban.has(ownId(c)))).map(d=>d.id))}}}
+// приём из S.dayMenus → приём планировщика
+function wpMealOf(m){const b=m.bind, x={slot:m.slot,dish:m.dish||null,name:m.name,k:num(m.k)||1}; if(m.lock) x.lock=true;
+  if(m.off) return {slot:m.slot,kind:m.off}; if(m.short||!m.items.length) return {slot:m.slot,kind:"empty",dish:null,name:"",k:1};
+  if(m.ready) return Object.assign(x,{kind:"ready",ref:"rd|"+m.ready}); const items=m.items.map(it=>[it.pid,num(it.g)]);
+  if(b&&b.ses){const d=sesDish(sesById(b.ses),b.key); return Object.assign(x,d&&d.plan?{kind:"cook",cook:"ses|"+b.ses+"|"+b.key,items}:{kind:"planned",ref:"ses|"+b.ses+"|"+b.key})}
+  return Object.assign(x,{kind:"fresh",items})}
+// принятый план в виде планировщика — для пересчёта
+function wpCurrent(){const W=WP(); if(!W) return null; const isos=wkIsos().filter(iso=>iso<=W.until&&wpDay(iso));
+  return {today:isoToday(),until:W.until,cookDays:[...new Set(wpOwn().map(({s})=>s.date))].sort(),days:isos.map(iso=>({iso,meals:DM(iso).meals.map(wpMealOf)})),
+    cooks:wpOwn().filter(({d})=>(d.got||[]).length).map(({s,d})=>({key:"ses|"+s.id+"|"+d.key,iso:s.date,dish:d.dish,name:d.name,k:num(d.k)||1,items:d.items.map(x=>[prepPid(x)||x[0],num(x[2])]),n:d.got.length,cells:d.got.map(z=>z.split("|"))}))}}
+
+/* ---------- Черновик, принятие, замена, отмена ---------- */
+// черновик: данные не меняет. o: {seed,rules}; o.scope {type:"day",iso} | {type:"week",from} — пересчёт принятого плана
+function wpDraft(o){o=Object.assign({},o); if(o.scope&&!WP()) return null; o.repair=!!o.scope; const inp=wpInput(o);
+  const I=o.repair?PLANNER.freeze(inp,wpCurrent(),o.scope):inp, p=PLANNER.build(I); // freeze: закреплённое, готовки и неизменяемые приёмы — как есть
+  p.uid=uid("w"); p.sig=wpSig(); p.scope=o.scope||null; p.rules=inp.rules;
+  p.only=o.repair?wkIsos().filter(wpDay):null; p.errors=PLANNER.check(I,p).filter(e=>!o.repair||p.only.some(iso=>e.startsWith(iso))); return p}
+const wpCost=items=>Math.round(items.reduce((a,[c,g])=>a+priceOf(c)*num(g)/1000,0)*100)/100;
+// одинаковые после замены продукты складываем
+const wpItems=items=>items.map(([c,g])=>({pid:wpPid(c),g:num(g)})).reduce((a,it)=>{const x=a.find(y=>y.pid===it.pid); if(x) x.g=Math.round((x.g+it.g)*10)/10; else a.push(it); return a},[]);
+const wpDishItems=d=>(d.items||[]).map(x=>({pid:prepPid(x)||x[0],g:num(x[2])}));
+function wpMeal(m,bind){const x={slot:m.slot,dish:m.dish||null,name:m.name||"Не выбрано",k:m.k||1,cost:0,items:[]}; if(m.lock) x.lock=true;
+  if(m.kind==="fresh"){x.items=wpItems(m.items); x.cost=wpCost(m.items); return x}
+  if(m.kind==="cook"||m.kind==="planned"||m.kind==="ready"){const [t,a,k]=(m.kind==="cook"?bind[m.cook]:m.ref).split("|"); if(t==="rd"){const b=rdById(a); x.bind={rd:a}; x.rec={items:b.items.map(([pid,g])=>({pid,g}))}}
+    else {const d=sesDish(sesById(a),k); x.bind={ses:a,key:k}; x.rec={items:wpDishItems(d)}; x.cost=wpCost(d.items.map(y=>[y[0],y[2]]))} x.items=clone(x.rec.items); return x}
+  if(m.kind==="out"||m.kind==="skip"){x.off=m.kind; x.name=m.kind==="out"?"Вне дома":"Пропуск"} return x}
+/* Принять черновик: {ok} или {ok:false,error}. stale — данные изменились после составления, check — нарушены жёсткие правила.
+   Повторное принятие того же черновика ничего не делает */
+function wpAccept(p){const W0=WP(); if(!p||!p.uid) return {ok:false,error:"draft"}; if(W0&&W0.src===p.uid) return {ok:true,same:true};
+  ensureToday(); if(p.sig!==wpSig()) return {ok:false,error:"stale"}; if((p.errors||[]).length) return {ok:false,error:"check"};
+  const before=JSON.stringify(S); try{wpWrite(p)}catch(e){console.error(e); const st=JSON.parse(before); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,st); return {ok:false,error:"write"}}
+  if(S.eaten) delete S.eaten.fitSig; commit(); return {ok:true}}
+function wpWrite(p){const W0=WP(), rep=!!p.scope, id=rep?W0.id:uid("wp"), prev=W0&&W0.prev||{}, bind={}, used=new Set(), today=isoToday(), isos=p.days.map(d=>d.iso).filter(iso=>!p.only||p.only.includes(iso));
+  // что было в этих днях до плана — для отмены
+  isos.forEach(iso=>{if(!(iso in prev)&&!wpDay(iso)) prev[iso]=DM(iso)?clone(DM(iso)):null}); Object.keys(prev).forEach(iso=>{if(iso<today) delete prev[iso]});
+  const own=wpOwn();
+  p.cooks.forEach(c=>{const o=own.find(({s,d})=>c.key==="ses|"+s.id+"|"+d.key), cells=c.cells.map(z=>z.join("|"));
+    if(o){o.d.n=cells.length+Math.max(0,num(o.d.n)-(o.d.got||[]).length); o.d.got=cells; o.d.plan=id; o.s.plan=id; used.add(o.d.key); bind[c.key]=c.key; return}
+    let s=PRP().ses.find(x=>x.plan===id&&x.date===c.iso&&!x.dishes.some(d=>d.done)); if(!s){s={id:uid("s"),date:c.iso,at:Date.now(),dishes:[],plan:id,when:p.rules.when==="day"?"day":"evening"}; PRP().ses.push(s)}
+    const rec=dishById(c.dish), por=rec&&rec.prep&&num(rec.prep.portion)>0?Math.round(num(rec.prep.portion)*c.k):null;
+    const d={key:uid("k"),dish:c.dish,name:c.name,n:cells.length,portion:por,items:c.items.map(([cid,g])=>[cid,wpPid(cid),num(g)]),plan:id,k:c.k,got:cells}; s.dishes.push(d); used.add(d.key); bind[c.key]="ses|"+s.id+"|"+d.key});
+  // прежние неначатые готовки плана, которые новый вариант заменил; готовки до начала пересчёта остаются
+  own.forEach(({s,d})=>{if(used.has(d.key)||rep&&!(p.scope.type==="week"&&s.date>=p.scope.from)) return; s.dishes=s.dishes.filter(x=>x!==d)});
+  const same=(o,m)=>{const x=wpMealOf(o); if(x.kind==="empty") return m.kind==="empty"||m.kind==="skip"; return x.kind===m.kind&&(x.dish||null)===(m.dish||null)&&(x.k||1)===(m.k||1)&&(x.cook||null)===(m.cook||null)&&(x.ref||null)===(m.ref||null)};
+  p.days.forEach(day=>{if(!isos.includes(day.iso)) return; const old=DM(day.iso), dn=wpDone(day.iso), keep=old?old.meals.filter(m=>dn.includes(m.slot)):[];
+    const meals=keep.concat(day.meals.filter(m=>!dn.includes(m.slot)).map(m=>{const o=rep&&old?old.meals.find(x=>x.slot===m.slot):null; return o&&same(o,m)?o:wpMeal(m,bind)}));
+    meals.sort((a,b)=>S.slots.findIndex(x=>x.key===a.slot)-S.slots.findIndex(x=>x.key===b.slot));
+    S.dayMenus[day.iso]={created:Date.now(),cost:Math.round(meals.reduce((a,m)=>a+num(m.cost),0)*100)/100,plan:id,meals}});
+  S.wplan={v:1,id,rev:(W0?num(W0.rev):0)+1,src:p.uid,seed:p.seed,created:rep?W0.created:Date.now(),from:rep?W0.from:p.today,until:rep?W0.until:p.until,rules:p.rules,prev};
+  wpTidy(); Object.keys(S.dayMenus).forEach(k=>{if(k<isoAdd(today,-14)) delete S.dayMenus[k]})}
+const wpCan=(iso,slot)=>iso>=isoToday()&&wpDay(iso)&&!wpDone(iso).includes(slot)&&!!dmMeal(iso,slot);
+/* Своя замена одного приёма: рецепт ×1 или ×1,5, приём закрепляется, другие блюда не меняются.
+   Порция неначатой готовки плана освобождается; порция готового контейнера остаётся в контейнере */
+function wpSetMeal(iso,slot,rec,k){k=k||1; if(!wpCan(iso,slot)) return {ok:false,error:"fixed"}; if(!rec||!rec.items||!rec.items.length) return {ok:false,error:"dish"}; if(k!==1&&k!==1.5) return {ok:false,error:"portion"};
+  const dm=DM(iso), i=dm.meals.findIndex(m=>m.slot===slot); dm.meals[i]=wpMeal({slot,kind:"fresh",dish:rec.id,name:rec.name,k,lock:true,items:rec.items.filter(x=>num(x[1])>0).map(([c,g])=>[c,Math.round(num(g)*k*10)/10])});
+  dm.cost=Math.round(dm.meals.reduce((a,m)=>a+num(m.cost),0)*100)/100; WP().rev++; commit(); return {ok:true}}
+// замена блюда во всей неначатой готовке плана: те же приёмы и столько же порций
+function wpSetCook(sid,key,rec,k){k=k||1; const s=sesById(sid), d=sesDish(s,key); if(!WP()||!d||d.done||!d.plan) return {ok:false,error:"fixed"}; if(!rec||!rec.items||!rec.items.length) return {ok:false,error:"dish"}; if(k!==1&&k!==1.5) return {ok:false,error:"portion"};
+  const n=num(d.n), x=sesDishOf(Object.assign({},rec,{items:rec.items.map(([c,g])=>[c,Math.round(num(g)*k*10)/10])}),n), from=s.date>isoToday()?s.date:isoToday(), last=(d.got||[]).map(z=>z.split("|")[0]).sort().pop();
+  if(last&&daysBetween(from,last)>prepKeep(x).days) return {ok:false,error:"keep"};
+  Object.assign(d,{dish:rec.id,name:rec.name,k,portion:x.portion?Math.round(x.portion*k):null,items:x.items.map(([c,,g])=>[c,wpPid(c),g])});
+  wpCells().forEach(({m})=>{if(m.bind&&m.bind.ses===sid&&m.bind.key===key) Object.assign(m,{dish:rec.id,name:rec.name,k,lock:true,cost:wpCost(d.items.map(y=>[y[0],y[2]])),rec:{items:wpDishItems(d)}})});
+  WP().rev++; commit(); return {ok:true}}
+/* Отмена приготовления: блюдо, на которое рассчитывает план, снова становится неприготовленным — приёмы остаются за ним, продукты опять в резерве.
+   Порций столько, сколько было запланировано, минус съеденные и выброшенные; приёмы плана получают свои порции в любом случае.
+   Готовка вне плана — как раньше: просто отменяется */
+function wpBoxCells(x){const s=sesById(x.ses), d=s?(s.dishes||[]).find(z=>z.done&&z.done.rd===x.id):null;
+  return wpCells().filter(({m})=>m.bind&&(m.bind.rd===x.id||d&&m.bind.ses===s.id&&m.bind.key===d.key))}
+function wpReopen(x,left){if(!WP()) return; let s=sesById(x.ses), d=s?(s.dishes||[]).find(z=>z.done&&z.done.rd===x.id):null; const L=wpBoxCells(x), own=!!(d&&d.plan); if(!L.length&&!own) return;
+  if(!d){ // записи о готовке нет (её удалили) — восстанавливаем по контейнеру
+    if(!s){s={id:uid("s"),date:isoToday(),at:Date.now(),dishes:[]}; PRP().ses.push(s)}
+    d={key:uid("k"),dish:x.dish||null,name:x.name,n:num(x.n0),portion:x.w||null,items:x.items.map(([pid,g])=>[pid,pid,num(g)])}; s.dishes.push(d)}
+  delete d.done; if(!own) d.n=Math.max(1,L.length,Math.round(num(d.n)-(num(x.n0)-left))); // у готовки плана число порций сверит wpSync по её приёмам
+  L.forEach(({m})=>{m.bind={ses:s.id,key:d.key}; m.rec={items:wpDishItems(d)}})}
+/* Прежние планировщики и день принятого плана: ничего не меняем, объясняем и предлагаем выбор. true — действие остановлено */
+const wpSpan=()=>{const L=wkIsos().filter(wpDay); return L.length>1?dateTxt(L[0])+" – "+dateTxt(L[L.length-1]):L.length?dateTxt(L[0]):""};
+function wpGuard(kind,iso){const L=wkIsos().filter(wpDay); if(kind==="day"?!wpDay(iso):!L.length) return false;
+  const free=wkIsos().filter(i=>!wpDay(i)&&(kind==="week"||DM(i))).length, day=kind==="day";
+  openSheet(day?"День занят планом недели":L.length>6?"Неделя занята планом":"Часть дней занята планом недели",`<div class="note">${day?`${esc(dateTxt(iso))} входит в принятый план недели (${esc(wpSpan())}).`:`Принятый план недели: ${esc(wpSpan())}.`} Ничего не изменено: блюда, готовки и отложенные продукты на месте.</div>
+    ${day?`<div class="note">Одно блюдо можно заменить в самом дне: нажмите на его название. Остальные блюда и граммы не изменятся.</div>`:""}
+    <button class="btn primary block" data-act="close">Оставить как есть</button>
+    ${!day&&free?`<button class="btn block" data-act="${kind==="week"?"wk_build":"wk_reset"}" data-ok="1" data-free="1">${kind==="week"?"Собрать меню только на свободные дни":"Вернуть мой рацион только в свободные дни"}: ${free}</button>`:""}
+    <button class="btn block" data-act="wp_manage">Управление планом недели</button>`); return true}
+function sheetWpManage(){if(!WP()) return; const O=wpOwn().map(({s})=>s).filter((s,i,a)=>a.indexOf(s)===i).sort((a,b)=>a.date<b.date?-1:1), lk=wpCells().filter(({m})=>m.lock).length;
+  openSheet("План недели",`<div class="note">${esc(wpSpan())}${lk?` · закреплено блюд: ${lk}`:""}</div>
+    ${O.length?`<div class="grp">Готовки плана</div><section class="card cells">${O.map(s=>`<button class="prow" data-act="ses_open" data-id="${esc(s.id)}"><span class="w"><span class="n">${esc(sesDay(s.date))}</span><span class="h">${esc(s.dishes.filter(d=>!d.done).map(d=>d.name+" ×"+num(d.n)).join(", "))}</span></span><span class="chev" aria-hidden="true"></span></button>`).join("")}</section>`:""}
+    <button class="btn primary block" data-act="close">Закрыть</button>
+    <button class="btn danger block" data-act="wp_cancel_ask">Отменить план недели</button><div id="wpMsg"></div>`)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
+  if(a==="wp_manage"){sheetWpManage(); return}
+  if(a==="wp_cancel_ask"){const el=document.getElementById("wpMsg"); if(el) el.innerHTML=`<div class="hint warn">Отменить план? Вернутся меню, которые были до него. Блюда плана, в том числе закреплённые, и неначатые готовки уберутся, отложенные под них продукты освободятся. Съеденное, готовая еда и ваши готовки останутся.</div><button class="btn danger block" data-act="wp_cancel">Да, отменить план</button>`; return}
+  if(a==="wp_cancel"){const before=snapState(); wpCancel(); closeSheet(); offerUndo(before,"План недели отменён"); return}});
+/* Отменить план: возвращаются меню, которые были в этих днях; неначатые готовки плана убираются вместе с резервом.
+   Съеденное сегодня, приготовленное, контейнеры и ваши готовки остаются */
+function wpCancel(){const W=WP(); if(!W) return {ok:false,error:"none"}; const today=isoToday();
+  wkIsos().filter(wpDay).forEach(iso=>{const dn=wpDone(iso), keep=DM(iso).meals.filter(m=>dn.includes(m.slot)), o=W.prev&&W.prev[iso]?clone(W.prev[iso]):null;
+    if(!o&&!keep.length){delete S.dayMenus[iso]; return} const dm=o||{created:Date.now(),cost:null,meals:[]}; dm.meals=keep.concat(dm.meals.filter(m=>!dn.includes(m.slot))); S.dayMenus[iso]=dm});
+  wpOwn().forEach(({s,d})=>{s.dishes=s.dishes.filter(x=>x!==d)}); wpTidy(); wpClose(); if(S.eaten) delete S.eaten.fitSig; commit(); return {ok:true}}
+
 let spQ="";
 function sesPickList(id){const q=spQ.trim().toLowerCase(), all=ALLDB.filter(d=>d.prep).concat(ownRecs(),ALLDB.filter(d=>!d.prep));
   const L=all.filter(d=>!q||d.name.toLowerCase().includes(q)).slice(0,60);
@@ -4837,7 +5020,7 @@ document.addEventListener("click",e=>{
   if(a==="nb_add"){const id=b.dataset.id; if(!(S.noBuy||[]).includes(id)) S.noBuy.push(id); commit(); return}
   if(a==="mset"){const k=b.dataset.k, v=b.dataset.v; S.profile[k]=k==="menuWkAny"?v==="1":v; commit(); return}
   if(a==="dl_del"){S.dislike=(S.dislike||[]).filter(x=>x!==b.dataset.id); commit(); return}
-  if(a==="dm_make"){selDay=+b.dataset.d; dmBuild(selDay); sheetDmDraft(); return}
+  if(a==="dm_make"){if(wpGuard("day",isoOfDay(+b.dataset.d))) return; selDay=+b.dataset.d; dmBuild(selDay); sheetDmDraft(); return}
   if(a==="dm_home"){dmHome=b.dataset.v==="1"; if(!dmDraft) return; dmBuild(dmDraft.d); sheetDmDraft(); return}
   if(a==="dm_again"){if(!dmDraft) return; dmBuild(dmDraft.d); sheetDmDraft(); return}
   if(a==="dm_no"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; if(!ml) return;
@@ -4846,14 +5029,15 @@ document.addEventListener("click",e=>{
   if(a==="dm_cook"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; const rec=ml&&ml.dish;
     sheetCook(rec.name,ml.items,cookInfo({recipe:rec.id,name:rec.name}),"ваша порция"); ctx.back="dm"; return}
   if(a==="dm_rep"){if(!dmDraft||!dmDraft.res) return; const ml=dmDraft.res.meals[+b.dataset.i]; chQ=""; ctx={s:S.slots.findIndex(sl=>sl.key===ml.key),draft:+b.dataset.i}; sheetChoose(); return}
-  if(a==="dm_ok"){if(!dmDraft||!dmDraft.res) return; dmStore(dmDraft.iso,dmDraft.res); if(dmDraft.iso===isoToday()){DM(dmDraft.iso).offAt=Math.round(dayOff()); if(S.eaten) delete S.eaten.fitSig} dmDraft=null; closeSheet(); commit(); return}
+  if(a==="dm_ok"){if(!dmDraft||!dmDraft.res) return; if(wpGuard("day",dmDraft.iso)){dmDraft=null; return} dmStore(dmDraft.iso,dmDraft.res); if(dmDraft.iso===isoToday()){DM(dmDraft.iso).offAt=Math.round(dayOff()); if(S.eaten) delete S.eaten.fitSig} dmDraft=null; closeSheet(); commit(); return}
   if(a==="dm_more"){const d=b.dataset.d; menuSheet("Меню на "+dateTxt(isoOfDay(+d)),[["dm_make",IC_REPEAT,"Пересобрать","Подобрать другие блюда на этот день",`data-d="${d}"`],["dm_reset",'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',"Обычный рацион","Вернуть блюда из своего рациона",`data-d="${d}"`]]); return}
-  if(a==="dm_reset"){closeSheet(); const iso=isoOfDay(+b.dataset.d); delete S.dayMenus[iso]; commit(); return}
+  if(a==="dm_reset"){const iso=isoOfDay(+b.dataset.d); if(wpGuard("day",iso)) return; closeSheet(); delete S.dayMenus[iso]; commit(); return}
   if(a==="chonly"){ctx.onlyDay=b.dataset.v==="1"; sheetChoose(); return}
   if(a==="choosev"){setVariantFor(ctx.s,+b.dataset.v); closeSheet(); commit(); return}
   if(a==="chooser"){const rec=dishById(b.dataset.r); if(!rec) return;
     if(ctx.draft!=null){const d=dmDraft.d; dmBuild(d,dmRelock(dmDraft.res.meals,ctx.s,rec.id)); ctx={}; sheetDmDraft(); return}
-    const iso=isoOfDay(selDay); if(dmMeal(iso,S.slots[ctx.s].key)){const cm=dmMeal(iso,S.slots[ctx.s].key); if(cm.ready){const rb=rdById(cm.ready); if(rb){rb.skip=(rb.skip||[]).concat(iso+"|"+cm.slot)}}
+    const iso=isoOfDay(selDay); if(wpDay(iso)&&dmMeal(iso,S.slots[ctx.s].key)){const sl=S.slots[ctx.s]; if(wpSetMeal(iso,sl.key,rec).ok) chMsg=sl.name+": блюдо заменено"; closeSheet(); render(); return}
+    if(dmMeal(iso,S.slots[ctx.s].key)){const cm=dmMeal(iso,S.slots[ctx.s].key); if(cm.ready){const rb=rdById(cm.ready); if(rb){rb.skip=(rb.skip||[]).concat(iso+"|"+cm.slot)}}
       const lock=dmAsLock(iso); Object.keys(lock).forEach(k=>{if(String(lock[k]).startsWith("rd:")) delete lock[k]}); lock[S.slots[ctx.s].key]=rec.id;
       const wasHome=!!DM(iso).home, bad0=wasHome?wkShortDay():null, o=menuOpt(selDay,iso,{lock,tries:1}); o.dishes=o.dishes.concat(dmHsDishes(iso),wasHome?homeDishes():[]);
       const res=MENU.planDay(o); if(!res) return; const sName=S.slots[ctx.s].name; dmStore(iso,res); if(wasHome) S.dayMenus[iso].home=true; closeSheet();
@@ -4900,7 +5084,7 @@ document.addEventListener("click",e=>{
   if(a==="prep_cooked"){const d=dishById(b.dataset.id); if(!d) return; ckOpen(uid("s"),sesDishOf(d,prepN),true); return}
   if(a==="rd_uncook"){const x=rdById(b.dataset.id); if(!x) return; const n=rdUncook(x); closeSheet(); commit(); return}
   if(a==="rd_uncook_ask"){const x=rdById(b.dataset.id), c=x&&rdUncookCheck(x); const el=document.getElementById("rdUn"); if(!el||!c) return;
-    el.innerHTML=c.ok?`<div class="hint warn">Отменить приготовление? В запасы вернётся ${c.share} продуктов — по оставшимся ${fmtW(x.n)} из ${fmtW(x.n0)} ${plural(Math.ceil(x.n0),["порции","порций","порций"])}. Съеденное и выброшенное не вернётся. Контейнер уберётся, в журнале останется и приготовление, и отмена.</div><button class="btn danger block" data-act="rd_uncook" data-id="${esc(x.id)}">Да, отменить приготовление</button>`:`<div class="hint">${esc(c.why)}</div>`; return}
+    el.innerHTML=c.ok?`<div class="hint warn">Отменить приготовление? В запасы вернётся ${c.share} продуктов — по оставшимся ${fmtW(x.n)} из ${fmtW(x.n0)} ${plural(Math.ceil(x.n0),["порции","порций","порций"])}. Съеденное и выброшенное не вернётся. Контейнер уберётся, в журнале останется и приготовление, и отмена.${wpBoxCells(x).length?" Блюдо снова станет запланированной готовкой: его приёмы в плане недели сохранятся, продукты отложатся.":""}</div><button class="btn danger block" data-act="rd_uncook" data-id="${esc(x.id)}">Да, отменить приготовление</button>`:`<div class="hint">${esc(c.why)}</div>`; return}
   if(a==="vrename"){const s=S.slots[ctx.s], n=vName.value.trim(); if(n){s.variants[vIdx(s,selDay)].name=n; commit(); sheetVariants()} return}
   if(a==="vall"){const s=S.slots[ctx.s], vi=vIdx(s,selDay); S.schedule.forEach(d=>d[s.key]=vi); commit(); sheetVariants(); return}
   if(a==="vcopy"){const s=S.slots[ctx.s], v=clone(s.variants[vIdx(s,selDay)]); v.name=v.name+" (новый)"; s.variants.push(v); S.schedule[selDay][s.key]=s.variants.length-1; commit(); sheetVariants(); return}
@@ -5397,6 +5581,7 @@ function autoFit(){
   const fit=E.fit||{}, keep={};
   S.slots.forEach(s=>{if(E.done.includes(s.key)&&fit[s.key]) keep[s.key]=fit[s.key]}); // съеденное уже не трогаем
   E.fit=keep;
+  if(wpDay(isoToday())){if(!Object.keys(keep).length) delete E.fit; return} // день плана: граммы не подгоняются, отклонение видно в итоге дня
   const off=dayOff()-num((DM(isoToday())||{}).offAt);
   const rem=S.slots.filter(s=>!E.done.includes(s.key)&&!(dmMeal(isoToday(),s.key)||{}).ready).map(s=>({s,items:mealBase(s,todayIdx).items})).filter(x=>x.items.length);
   if(Math.abs(off)<60||!rem.length){if(!Object.keys(E.fit).length) delete E.fit; return}
@@ -5516,7 +5701,8 @@ function buildWeek(mode,after){ if(mode===true) mode="eco"; else if(mode===false
   ensureToday(); let n=0; const bought=new Set(Object.keys(vs).filter(k=>vs[k]>0));
   let prev=[], prev2=[];
   wkIsos().forEach((iso,k)=>{
-    if(after&&iso<=after){const dm=DM(iso); if(dm){wkUse(iso).forEach(([pid,g])=>{const kk=vkOf(pid); vs[kk]=Math.max(0,(vs[kk]||0)-g)}); prev2=prev; prev=dm.meals.map(m=>m.dish)} return}
+    // дни плана недели остаются, их продукты заняты
+    if(wpDay(iso)||after&&iso<=after){const dm=DM(iso); if(dm){wkUse(iso).forEach(([pid,g])=>{const kk=vkOf(pid); vs[kk]=Math.max(0,(vs[kk]||0)-g)}); prev2=prev; prev=dm.meals.map(m=>m.dish)} return}
     const d=wdOf(iso), o=menuOpt(d,iso,{home:cid=>(vs[cid]||0)+(eco&&bought.has(cid)?1e4:0)});
     if(home){ // только из того, что дома: блюда, на которые хватает остатков; разные блюда день ко дню
       slotsAll+=o.slots.length; const T0=o.T.kcal, nSl=o.slots.length; const vk=vkOf, left=7-k, qt=cid=>{const v=vs[vk(cid)]||0; return left<=1?v:Math.min(v,v/left*1.25)}, // доля запасов на день: чтобы к концу недели хватило на завтраки
@@ -5558,7 +5744,7 @@ function wkShortDay(){const vs={}; Object.keys(ST().items).forEach(id=>{const k=
   return null}
 // режим меню на неделю: из запасов / экономно / разнообразно (старое поле wkEco тоже понимаем)
 function wkMode(){const sh=SH(), m=sh.wkMode||(sh.wkEco===false?"var":"eco"); return m==="home"&&!Object.keys(ST().items).some(id=>stG(id)>0)?"eco":m}
-function wkReset(){wkIsos().forEach(iso=>{if(iso===isoToday()&&DM(iso)&&DM(iso).meals.some(m=>S.eaten.done.includes(m.slot))) return; delete S.dayMenus[iso]})}
+function wkReset(){wkIsos().forEach(iso=>{if(wpDay(iso)||iso===isoToday()&&DM(iso)&&DM(iso).meals.some(m=>S.eaten.done.includes(m.slot))) return; delete S.dayMenus[iso]})}
 // Сколько стоит купить: по своим ценам, если вписаны, иначе по средним
 function shopCost(rows){let sum=0, own=0, any=0; rows.forEach(([id,g])=>{const k=priceOf(id); if(!(k>0)||!(g>0)) return; any++; if(ownPrice(findOwn(id)||P(id))) own++; sum+=k*g/1000}); return {sum,own,any}}
 function weekCard(toBuy,st){
@@ -5579,12 +5765,12 @@ function sheetWeek(){
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
-  if(a==="wk_build"){const m=document.getElementById("wkMsg"); if(wkMenuDays()&&!b.dataset.ok){if(m) m.innerHTML=`<div class="hint warn">Собрать меню на неделю заново? Текущее меню на эти дни заменится.</div><button class="btn primary block" data-act="wk_build" data-ok="1">Да, пересобрать</button>`; return}
-    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(wkMode()); commit(); const L=buildWeek.last; offerUndo(before,(L?(L.fromHome?`Запасов хватит на ${L.okDays} из 7 дней`+(L.noB?` · ${L.noB} ${plural(L.noB,["день","дня","дней"])} без отдельного приёма`:""):"Из запасов меню не собрать"):n?"Меню на неделю собрано":"Не получилось собрать меню")+(!L&&(buildWeek.unfit||[]).length?` · ${buildWeek.unfit.length} ${plural(buildWeek.unfit.length,["блюдо","блюда","блюд"])} не дотягивает до нормы, лучше заменить`:"")); if(n) sheetWeek()},30); return}
+  if(a==="wk_build"){if(!b.dataset.free&&wpGuard("week")) return; if(b.dataset.free) closeSheet(); const m=document.getElementById("wkMsg"); if(wkMenuDays()&&!b.dataset.ok){if(m) m.innerHTML=`<div class="hint warn">Собрать меню на неделю заново? Текущее меню на эти дни заменится.</div><button class="btn primary block" data-act="wk_build" data-ok="1">Да, пересобрать</button>`; return}
+    if(m) m.innerHTML=`<div class="note">Собираю…</div>`; setTimeout(()=>{const before=snapState(); const n=buildWeek(wkMode()); commit(); const L=buildWeek.last; offerUndo(before,(L?(L.fromHome?`Запасов хватит на ${L.okDays} из ${7-wkIsos().filter(wpDay).length} дней`+(L.noB?` · ${L.noB} ${plural(L.noB,["день","дня","дней"])} без отдельного приёма`:""):"Из запасов меню не собрать"):n?"Меню на неделю собрано":"Не получилось собрать меню")+(!L&&(buildWeek.unfit||[]).length?` · ${buildWeek.unfit.length} ${plural(buildWeek.unfit.length,["блюдо","блюда","блюд"])} не дотягивает до нормы, лучше заменить`:"")); if(n) sheetWeek()},30); return}
   if(a==="wk_view"){sheetWeek(); return}
   if(a==="wk_mode"){const v=b.dataset.v; SH().wkMode=v; SH().wkEco=v!=="var"; commit(); return}
   if(a==="wk_day"){closeSheet(); mode="food"; tab="day"; selDay=+b.dataset.d; render(); window.scrollTo(0,0); return}
-  if(a==="wk_reset"){const before=snapState(); wkReset(); commit(); offerUndo(before,"Вернулся ваш рацион"); return}
+  if(a==="wk_reset"){if(!b.dataset.free&&wpGuard("reset")) return; if(b.dataset.free) closeSheet(); const before=snapState(); wkReset(); commit(); offerUndo(before,"Вернулся ваш рацион"); return}
   if(a==="sh_all"){const sh=SH(), ah=needAhead(7), before=snapState(); let n=0;
     Object.keys(shopKeys()).forEach(id=>{if(!P(id)||sh.bought[id]) return; const x=shopState(id,ah[id]||0); if(!(x.left>0)) return; const g=buyPlan(P(id),x.left).g; shLot(id,stPut(id,g,"Покупка")); sh.bought[id]=g; n++});
     commit(); offerUndo(before,`Куплено: ${n} ${plural(n,["продукт","продукта","продуктов"])} — всё в «Дома»`); return}

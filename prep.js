@@ -37,7 +37,7 @@ function portion(rows,n,w){n=num(n); if(!(n>0)) return null;
   const items=Object.entries(by).map(([pid,g])=>[pid,Math.round(g/n*10)/10]).filter(x=>x[1]>0);
   const W=num(w); return {items,n,w:W>0?Math.round(W/n):null,total:W>0?Math.round(W):null}}
 
-/* Размещение будущих порций по приёмам: batches [{from, exp, n}] — с дня from до exp включительно,
+/* Размещение будущих порций по приёмам: batches [{from, fromPos, exp, n}] — с дня from до exp включительно,
    taken {iso:{slot:x}} — уже занятые (настоящими контейнерами), done — съеденные сегодня приёмы.
    Правило то же, что у контейнеров: ближайший срок первым, при избытке — два приёма в день. Возвращает {iso:{slot:1}} */
 function alloc(o){const out={}, today=o.today, sl=o.slots||[], H=o.horizon||7, taken=o.taken||{}, done=o.done||[];
@@ -45,9 +45,14 @@ function alloc(o){const out={}, today=o.today, sl=o.slots||[], H=o.horizon||7, t
     const k0=Math.max(0,days(today,b.from||today));
     for(let k=k0;k<H&&left>0;k++){const iso=isoAdd(today,k); if(b.exp&&iso>b.exp) break; const o2=out[iso]=out[iso]||{}, t=taken[iso]||{};
       const per=b.exp&&left>days(iso,b.exp)+1?2:1;
-      for(let j=0;j<per&&left>0;j++){const key=sl.find(x=>!o2[x]&&!t[x]&&!(iso===today&&done.includes(x))); if(!key) break; o2[key]=1; left--}}});
+      for(let j=0;j<per&&left>0;j++){const key=sl.find((x,i)=>!(k===k0&&i<(b.fromPos||0))&&!o2[x]&&!t[x]&&!(iso===today&&done.includes(x))); if(!key) break; o2[key]=1; left--}}});
   return out}
 
-const PREP={keepFor,split,portion,alloc,isoAdd,days,FRIDGE_MAX,FREEZER,THAW,KEEP_RULES};
+/* Порции готовки или контейнера по заранее названным приёмам (план недели): cells [{iso,pos}] по порядку, pos — место среди обеда и ужина.
+   Возвращает для каждого приёма null (порция есть) или причину: early — раньше готовки, late — позже срока, none — порции кончились */
+function assign(o){let left=Math.floor(num(o.n)+1e-9);
+  return (o.cells||[]).map(c=>{if(c.iso<o.from||c.iso===o.from&&c.pos<(o.fromPos||0)) return "early"; if(o.exp&&c.iso>o.exp) return "late"; if(left<=0) return "none"; left--; return null})}
+
+const PREP={keepFor,split,portion,alloc,assign,isoAdd,days,FRIDGE_MAX,FREEZER,THAW,KEEP_RULES};
 if(typeof module!=="undefined"&&module.exports) module.exports=PREP; else (typeof window!=="undefined"?window:globalThis).PREP=PREP;
 })();
