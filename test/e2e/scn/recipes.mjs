@@ -94,7 +94,23 @@ export default async a => {
   await a.click('[data-act=ddel]'); await a.click('[data-act=ddelok]');
   a.ok(await a.ev('!S.dishes.some(d=>d.id==="d1")&&!S.favRec.includes("my:d1")&&!S.recMeta.d1&&!S.slots.some(s=>s.variants.some(v=>v.dish==="d1"))'), 'удалено: избранное, сведения и связь вариантов убраны');
   a.ok(await a.ev('S.slots.reduce((n,s)=>n+s.variants.length,0)') === variants, 'варианты рациона на месте');
-  a.ok(await a.ev('RCP.unresolved(DISHDB,S).filter(x=>!x.id.startsWith("my:d1")||x.where.startsWith("dayMenus")||x.where.startsWith("mplan")||x.where.startsWith("mtpl")).every(x=>x.id==="z999"||x.id==="my:d1"||x.id==="d:d1")'), 'новых битых ссылок нет, кроме истории меню и планов на это блюдо');
+  // история: прошедшее дневное меню, план и шаблон из запасов, контейнер готовой еды — со ссылками на удаляемое блюдо d2
+  const past = await a.ev('isoAdd(isoToday(),-1)');
+  await a.ev(`(()=>{S.dayMenus["${past}"]={created:Date.now(),cost:1,meals:[{slot:"breakfast",dish:"my:d2",name:"Омлет",cost:1,items:[{pid:"egg",g:180}]},{slot:"lunch",dish:"z1",name:"Овсянка",cost:1,items:[{pid:"tvorog",g:150}]}]};
+    RD().push({id:"rdhist",name:"Омлет впрок",dish:"my:d2",n:2,items:[["egg",180]],mac:[0,0,0,0],made:isoToday(),exp:isoAdd(isoToday(),2),skip:[]}); commit(false)})()`);
+  a.ok(await a.ev('JSON.stringify(RCP.refs(S).filter(x=>x.id==="my:d2"||x.id==="d:d2").map(x=>x.where.split(".")[0]).sort())') === '["dayMenus","dislike","mtpl","stock"]', 'до удаления на d2 ссылаются меню, шаблон, контейнер, «не нравится»');
+  const hist = `JSON.stringify({m:S.dayMenus["${past}"].meals.map(m=>[m.name,m.items]), t:S.mtpl.map(t=>t.days.map(d=>d.meals.map(m=>[m.name,m.items]))), p:S.mplan.days.map(d=>d.meals.map(m=>[m.name,m.src,m.items])), r:RD().map(b=>[b.name,b.n,b.items])})`;
+  const h0 = await a.ev(hist);
+  await a.ev('(()=>{mode="food";tab="dishes"; editDish=clone(S.dishes.find(d=>d.id==="d2")); render()})()'); await a.sleep(100);
+  await a.click('[data-act=ddel]'); await a.click('[data-act=ddelok]');
+  a.ok(await a.ev('JSON.stringify(RCP.unresolved(DISHDB,S).map(x=>x.id))') === '["z999"]', 'после удаления неразрешимых ссылок нет (z999 была битой до миграции): ' + await a.ev('JSON.stringify(RCP.unresolved(DISHDB,S))'));
+  a.ok(await a.ev(hist) === h0, 'история не изменилась: названия, состав и количество в меню, плане, шаблоне и контейнерах');
+  a.ok(await a.ev(`S.dayMenus["${past}"].meals[0].dish===null&&RD().find(b=>b.id==="rdhist").dish===null&&S.mtpl[0].days[0].meals[0].cid===null&&S.mplan.days[0].meals[0].cid===null`), 'ссылки на удалённые блюда обнулены, другие ссылки на месте');
+  a.ok(await a.ev(`S.dayMenus["${past}"].meals[1].dish==="z1"&&S.mplan.days[0].meals[1].cid==="r:pm1"`), 'ссылки на существующие рецепты не тронуты');
+  a.ok(await a.ev('(()=>{mode="food"; tab="stock"; stView="home"; render(); const t=document.body.innerText; return t.includes("Омлет впрок")})()'), 'контейнер готовой еды показывается');
+  a.ok(await a.ev('viewPlan().includes("Шаблон")&&(()=>{const c=cookInfo({name:"Омлет",recipe:null}); return Array.isArray(c.steps)})()'), 'экран плана и «Как готовить» по записи истории работают');
+  a.ok(await a.ev(`(()=>{try{dmBuild(todayIdx,dmAsLock("${past}")); return true}catch(e){return false}})()`), 'подбор меню с историей без ошибок');
+  await a.go(); a.ok(await a.ev(hist) === h0 && await a.ev('RCP.unresolved(DISHDB,S).length') === 1, 'после перезапуска история та же');
 
   // 6. Импорт старой копии v2 и одного аккаунта в другой телефон
   const oldFile = JSON.stringify({ app: 'moy-racion', v: 2, root: LEG });

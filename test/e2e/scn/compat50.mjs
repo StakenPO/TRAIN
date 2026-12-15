@@ -26,14 +26,24 @@ export default async a => {
   await a.ev('(()=>{mode="food";tab="dishes";render(); sheetDbDish("z1")})()'); await a.sleep(100); await a.click('[data-act=rc_ver]');
   await a.ev(`(()=>{const c=document.getElementById("dCooked"); c.value="410"; c.dispatchEvent(new Event("input",{bubbles:true}))})()`); await a.click('[data-act=dsave]');
   const ver = await a.ev('RCP.versionsOf(S,"z1")[0].id'), meta = await a.ev('JSON.stringify(S.recMeta)');
+  const z1 = await a.ev('JSON.stringify(DISHDB.find(d=>d.id==="z1"))'), verItems0 = await a.ev(`JSON.stringify(S.dishes.find(d=>d.id==="${ver}").items)`);
   const mig = await a.ev('localStorage.getItem("ration_v2")');
   await a.go(OLD);
   a.ok(await a.ev('typeof RCP==="undefined"&&SCHEMA===2'), 'прежняя версия v50');
   a.ok(await a.ev(`S.schema===3&&S.dishes.some(d=>d.id==="${ver}")&&!!dishById("my:${ver}")&&!!S.recMeta`), 'v50 открыла данные схемы 3, своя версия видна как своё блюдо');
   a.ok(await a.ev(`localStorage.getItem("ration_v2")===${JSON.stringify(mig)}`), 'v50 при открытии ничего не меняет в сохранённых данных');
-  // правки в прежней версии: своя версия (её редактор собирает блюдо заново), новое своё блюдо, избранное, приготовить впрок, «Съел», покупка
-  await a.ev(`(()=>{mode="food";tab="dishes"; editDish=clone(S.dishes.find(d=>d.id==="${ver}")); editDish.name="Моя овсянка"; editDish.items[0].g+=10; saveDish(); editDish=null;
-    S.dishes.push({id:"dold",name:"Из старой версии",items:[{pid:"egg",g:120}],steps:"",m:"b",t:5}); S.favRec.push("my:${ver}","pm5");
+  // правка своей версии в v50 через экран: открыть в списке своих блюд, сменить название и граммы, «Сохранить блюдо»
+  // (редактор v50 собирает блюдо заново и о recMeta не знает)
+  await a.ev('(()=>{mode="food";tab="dishes";render()})()'); await a.sleep(100);
+  await a.click(`[data-act=dedit][data-id="${ver}"]`);
+  a.ok(await a.ev(`editDish&&editDish.id==="${ver}"`), 'v50 открыла редактор своей версии');
+  await a.ev(`(()=>{const n=document.getElementById("dName"); n.value="Моя овсянка"; n.dispatchEvent(new Event("input",{bubbles:true}));
+    const g=document.querySelector(".dg"); g.value=String(+g.value+10); g.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+  await a.click('[data-act=dsave]'); await a.sleep(200);
+  a.ok(await a.ev(`!editDish&&S.dishes.find(d=>d.id==="${ver}").name==="Моя овсянка"&&S.dishes.find(d=>d.id==="${ver}").items[0].g===${JSON.parse(verItems0)[0].g}+10`), 'v50 сохранила правку своей версии');
+  a.ok(await a.ev(`JSON.parse(localStorage.getItem("ration_v2")).accounts.acook.state.dishes.find(d=>d.id==="${ver}").name`) === 'Моя овсянка', 'правка v50 записана в память телефона');
+  // другие правки в прежней версии: новое своё блюдо, избранное, приготовить впрок, «Съел», покупка
+  await a.ev(`(()=>{S.dishes.push({id:"dold",name:"Из старой версии",items:[{pid:"egg",g:120}],steps:"",m:"b",t:5}); S.favRec.push("my:${ver}","pm5");
     rdAdd("Паста впрок","pm1",2,[["penne",90],["chicken",150]]); stPut("chicken",500,"Покупка");
     const k=S.slots[0].key; if(!S.eaten.done.includes(k)){S.eaten.done.push(k); stockEatSlot(k)} commit(false)})()`);
   await a.sleep(300);
@@ -43,6 +53,14 @@ export default async a => {
   await a.go(NEW); await health('после правок в v50');
   a.ok(await a.ev(`JSON.stringify(S)===${JSON.stringify(v50state)}`), 'новая версия открыла правки v50 как есть');
   a.ok(await a.ev(`(()=>{const r=RCP.find(DISHDB,S,"my:${ver}"); return r.name==="Моя овсянка"&&r.base==="z1"&&r.cookedG===410})()`), 'своя версия после правки в v50: связь с исходным и вес готовой порции на месте');
+  a.ok(await a.ev(`JSON.stringify(S.recMeta)===${JSON.stringify(meta)}`), 'новая версия: recMeta байт в байт как до правки в v50');
+  a.ok(await a.ev('JSON.stringify(DISHDB.find(d=>d.id==="z1"))') === z1, 'исходный рецепт z1 не изменился');
+  a.ok(await a.ev(`(()=>{const v=RCP.find(DISHDB,S,"my:${ver}"), z=RCP.find(DISHDB,S,"z1"); return v.items[0][1]===z.items[0][1]+10&&recMac(dishById("my:${ver}"))[0]>recMac(z)[0]})()`), 'правка v50 есть только в своей версии, у исходного прежние граммы и КБЖУ');
+  await a.ev('(()=>{sheetDbDish("z1")})()'); await a.sleep(100);
+  a.ok(/Открыть мою версию «Моя овсянка»/.test(await a.ev('document.querySelector("[data-act=rc_ver]").innerText')), 'карточка исходного блюда ведёт на версию, исправленную в v50');
+  await a.click('[data-act=rc_ver]');
+  a.ok(await a.ev('document.getElementById("dCooked").value') === '410' && /Своя версия блюда «.+» из базы/.test(await a.ev('document.body.innerText')), 'редактор новой версии: вес готовой порции 410 г и связь с исходным');
+  await a.click('[data-act=dback]');
   a.ok(await a.ev('RCP.find(DISHDB,S,"my:dold").name==="Из старой версии"&&S.favRec.includes("pm5")&&RD().some(b=>b.dish==="pm1")'), 'правки v50 на месте');
   // копии в обе стороны
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(exp50)}); document.querySelector("#bkMsg [data-act=bkok]").click()})()`); await a.sleep(300);

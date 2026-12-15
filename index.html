@@ -4341,6 +4341,11 @@ document.addEventListener("click",e=>{
     S.favRec=(S.favRec||[]).filter(x=>x!==rid); S.dislike=(S.dislike||[]).filter(x=>x!==rid); if(S.recMeta) delete S.recMeta[id];
     const unlink=sl=>(sl||[]).forEach(x=>x&&(x.variants||[]).forEach(v=>{if(v&&v.dish===id) delete v.dish}));
     unlink(S.slots); Object.values(S.plans||{}).forEach(p=>p&&unlink(p.slots)); unlink(S.planUndo);
+    // история (дневные меню, план и шаблоны из запасов, готовая еда): записи остаются со своим названием и составом, ссылка на блюдо обнуляется
+    Object.values(S.dayMenus||{}).forEach(dm=>dm&&(dm.meals||[]).forEach(m=>{if(m&&m.dish===rid) m.dish=null}));
+    const uncid=days=>(days||[]).forEach(d=>d&&(d.meals||[]).forEach(m=>{if(m&&m.cid==="d:"+id) m.cid=null}));
+    if(S.mplan) uncid(S.mplan.days); (S.mtpl||[]).forEach(t=>t&&uncid(t.days));
+    RD().forEach(b=>{if(b.dish===rid) b.dish=null});
     editDish=null; commit(); return}
   if(a==="choosed"){const ds=S.dishes.find(x=>x.id===b.dataset.id); if(!ds) return; const f=fitDish(ds.items,ctx.s,selDay,"side");
     const si=ctx.s; placeDish(ds,si,f.items,selDay,ctx.onlyDay===false); commit(); afterFix({si,pid:null},true); return}
