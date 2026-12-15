@@ -14,8 +14,8 @@ export default async a => {
   // 1. Миграция старых данных: «Повар» со схемы 0 (через каталог продуктов), «Друг» со схемы 2
   await a.ev(`localStorage.clear(); localStorage.setItem("ration_v2", ${JSON.stringify(RAW)})`); await a.go();
   a.ok(await a.ev('migFail.length===0'), 'миграция без ошибок: ' + await a.ev('JSON.stringify(migFail)'));
-  a.ok(await a.ev('SCHEMA===3&&Object.values(ROOT.accounts).every(x=>x.state.schema===3&&x.state.recMeta&&typeof x.state.recMeta==="object")'), 'оба аккаунта на схеме 3');
-  a.ok(await a.ev('Object.keys(localStorage).some(k=>k.startsWith("ration_v2_before_schema3_"))'), 'копия до обновления');
+  a.ok(await a.ev('Object.values(ROOT.accounts).every(x=>x.state.schema===SCHEMA&&x.state.recMeta&&typeof x.state.recMeta==="object")'), 'оба аккаунта на текущей схеме');
+  a.ok(await a.ev('Object.keys(localStorage).some(k=>k.startsWith("ration_v2_before_schema"+SCHEMA+"_"))'), 'копия до обновления');
   a.ok(await a.ev('ROOT.accounts.acook.state.products.some(p=>p.id==="c_oats")&&ROOT.accounts.acook.state.dishes.find(d=>d.id==="d3").items[0].pid==="c_oats"'), 'шаг каталога продуктов тоже прошёл (схема 0 → 3)');
   for (const acc of ['acook', 'afrd']) {
     const o = await a.ev(OLDF(acc)), n = await a.ev(NOWF(acc));
@@ -116,7 +116,7 @@ export default async a => {
   const oldFile = JSON.stringify({ app: 'moy-racion', v: 2, root: LEG });
   await a.ev('localStorage.clear()'); await a.go();
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(oldFile)}); document.querySelector("#bkMsg [data-act=bkok]").click()})()`); await a.sleep(300);
-  a.ok(await a.ev('migFail.length===0&&Object.values(ROOT.accounts).every(x=>x.state.schema===3)&&RCP.find(DISHDB,S,"my:d3").items[0][0]==="c_oats"'), 'старая копия v2 загружена и обновлена');
+  a.ok(await a.ev('migFail.length===0&&Object.values(ROOT.accounts).every(x=>x.state.schema===SCHEMA)&&RCP.find(DISHDB,S,"my:d3").items[0][0]==="c_oats"'), 'старая копия v2 загружена и обновлена');
   const accs = await a.ev('JSON.stringify(ROOT.accounts)');
   await a.ev(`(()=>{mode="today";tab="goal";gPage="backup";render(); bkAsk(${JSON.stringify(one)}); document.querySelector("#bkMsg [data-act=bkok_add]").click()})()`); await a.sleep(300);
   a.ok(await a.ev('Object.keys(ROOT.accounts).length===3&&RCP.versionsOf(S,"z1").length===1&&S.recMeta[RCP.versionsOf(S,"z1")[0].id].cookedG===420'), 'аккаунт из копии добавлен со своей версией и сведениями');

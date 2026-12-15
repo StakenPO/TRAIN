@@ -87,6 +87,8 @@ function mergeStock(k,d){const o=Object.assign({},d,k);
   if(k.added||d.added) o.added=minIso(k.added,d.added);
   if(k.exp||d.exp) o.exp=minIso(k.exp,d.exp); else if("exp" in k||"exp" in d) o.exp=k.exp!==undefined?k.exp:d.exp;
   if(k.min==null&&d.min!=null) o.min=d.min;
+  // партии (этап 3): обе записи сохраняют свои партии
+  if(Array.isArray(k.lots)||Array.isArray(d.lots)) o.lots=(k.lots||[]).concat(d.lots||[]).map(l=>Object.assign({},l));
   return o}
 function mergeEntry(kind,k,d){
   if(kind==="stock") return mergeStock(k||{},d||{});

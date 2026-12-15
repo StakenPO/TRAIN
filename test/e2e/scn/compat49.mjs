@@ -42,7 +42,10 @@ export default async a => {
   a.ok(JSON.parse(exp49).root.accounts.aold.state.schema === CUR, 'копия из v49 с текущей схемой');
   // обратно в новую
   await a.go(NEW); await health('после правок в v49');
-  a.ok(await a.ev(`JSON.stringify(S)===${JSON.stringify(v49state)}`), 'новая версия открыла правки v49 как есть');
+  // партии запасов (этап 3) новая версия сводит с правками прежней — их сравниваем отдельно
+  const noLots = `JSON.stringify(S,(k,v)=>k==="lots"?undefined:v)`;
+  a.ok(await a.ev(`${noLots}===JSON.stringify(${v49state},(k,v)=>k==="lots"?undefined:v)`), 'новая версия открыла правки v49 как есть');
+  a.ok(await a.ev('typeof STOCK==="undefined"||Object.values(ST().items).every(it=>STOCK.check(it).length===0)'), 'партии сведены с правками v49');
   a.ok(await a.ev('P("c_oats").kcal===375&&stG("c_skyr")===900&&S.rcMap["skyr protein"]==="c_skyr"&&S.products.some(p=>p.id==="c_banana")'), 'правки v49 на месте');
   a.ok(await a.ev(`PRODUCTS.findDups(S,CATALOG).some(d=>[d.a,d.b].includes("c_banana")&&[d.a,d.b].includes("${ID.BAN}"))`), 'банан, добавленный в v49, — в «Возможных дублях» рядом со своим');
   a.ok(await a.ev(`P("${ID.OAT}").id==="c_oats"`), 'старый ID по-прежнему находит продукт');

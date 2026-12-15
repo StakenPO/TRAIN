@@ -578,6 +578,7 @@ h2{font-size:1.176471rem;font-weight:650;letter-spacing:-.01em}
 .btn.block{min-height:50px}
 .btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 .btn.small{min-height:34px;border-radius:var(--r-sm);padding:6px 12px;font-size:0.882353rem}
+.lotrow{gap:8px;align-items:center}.lotrow .lotexp{width:9.5em;flex-shrink:0;min-height:34px;border:0;border-radius:var(--r-sm);background:var(--raise);color:var(--ink);padding:4px 6px;font:inherit;font-size:0.82rem}
 .btn:active:not(:disabled){transform:scale(.985);opacity:.85}
 .btn:disabled{opacity:.4}
 .lnk{font-size:0.882353rem}
@@ -1049,6 +1050,7 @@ img{max-width:100%}
 <script src="menu.js"></script>
 <script src="products.js"></script>
 <script src="recipes.js"></script>
+<script src="stock.js"></script>
 <script>
 /* ---------- Стартовый шаблон (ваш текущий план) ---------- */
 const DEFAULT = {
@@ -1261,7 +1263,7 @@ function fix(s){ // защитить от неполных или старых �
    state.schema — версия данных аккаунта. Миграция n→n+1 не меняет формат записей: прежняя версия приложения
    такие данные открывает (лишние поля она не замечает).
    Миграция идёт на копии; после неё проверяется, что ничего не потерялось. Не сошлось — данные остаются прежними. */
-const SCHEMA=3;
+const SCHEMA=4;
 const MIGS={
   // 0 → 1: данные до появления номера схемы. Всё нужное уже дописывает fix(), здесь только номер версии
   1:{up:s=>s},
@@ -1271,7 +1273,10 @@ const MIGS={
   2:{changes:["products","stock"],up:s=>catalogMig(s)},
   // 2 → 3: единые рецепты (recipes.js). ID рецептов и состав не меняются; заводится s.recMeta для сведений о своих рецептах.
   // Проверки: КБЖУ каждого рецепта, все ссылки на рецепты и все ингредиенты — как до миграции
-  3:{up:s=>recipeMig(s)}
+  3:{up:s=>recipeMig(s)},
+  // 3 → 4: партии запасов (stock.js). У каждого продукта дома — партии it.lots; прежние поля g, exp, added остаются и совпадают с партиями.
+  // Проверки: остатки, сроки, даты и журнал по каждому продукту как до миграции; каждая запись сходится со своими партиями
+  4:{up:s=>stockMig(s)}
 };
 function catalogMig(s){const s0=clone(s), rep=PRODUCTS.canonicalize(s,CATALOG);
   if(!rep.merged.length&&!rep.renamed.length) return s;
@@ -1294,6 +1299,17 @@ function recipeMig(s){const s0=clone(s); if(!s.recMeta||typeof s.recMeta!=="obje
   if(RCP.missingProducts(DISHDB,s,prod(s)).length>RCP.missingProducts(DISHDB,s0,prod(s0)).length) err.push("продукты в рецептах");
   if(err.length) throw new Error("рецепты: "+err.join(", "));
   return s}
+function stockMig(s){const s0=clone(s), it=(s.stock&&s.stock.items)||{}, err=[];
+  // ID первой партии постоянный: одна и та же копия обновляется одинаково
+  Object.keys(it).forEach(id=>{if(it[id]&&typeof it[id]==="object") STOCK.init(it[id],()=>"l_"+id)});
+  if(JSON.stringify(PRODUCTS.stockFacts(s))!==JSON.stringify(PRODUCTS.stockFacts(s0))) err.push("остатки, сроки или журнал");
+  Object.keys(it).forEach(id=>{const e=it[id]&&typeof it[id]==="object"?STOCK.check(it[id]):[]; if(e.length) err.push(id+": "+e[0])});
+  if(JSON.stringify((s.stock||{}).log)!==JSON.stringify((s0.stock||{}).log)) err.push("журнал");
+  if(err.length) throw new Error("партии запасов: "+err.slice(0,3).join(", "));
+  return s}
+// Сверка партий после прежней версии приложения: она меняет только остаток и срок продукта (движение уже записано в её журнал)
+function stockReconcile(s){if((+s.schema||0)<4||!s.stock||!s.stock.items) return; const it=s.stock.items, today=isoToday();
+  Object.keys(it).forEach(id=>{const x=it[id]; if(x&&typeof x==="object"){const first=!Array.isArray(x.lots); STOCK.reconcile(x,first?()=>"l_"+id+"_"+(x.added||""):()=>uid("l"),today)}})}
 // Что не должно пропасть при миграции: число записей и остатки продуктов
 function stateFacts(s){const n=v=>Array.isArray(v)?v.length:v&&typeof v==="object"?Object.keys(v).length:0, st=(s.stock&&s.stock.items)||{};
   return {products:n(s.products),slots:n(s.slots),variants:(s.slots||[]).reduce((a,x)=>a+n(x&&x.variants),0),dishes:n(s.dishes),weights:n(s.weights),
@@ -1325,13 +1341,13 @@ const migNote=()=>{try{return JSON.parse(localStorage.getItem(MIG_KEY)||"null")}
 function migStartup(r,raw){const from=rootSchema(r); if(from>=SCHEMA||!raw) return false;
   const saved=snapSave("schema"+SCHEMA,raw,{from,to:SCHEMA});
   try{localStorage.setItem(MIG_KEY,JSON.stringify({from,to:SCHEMA,t:Date.now(),saved}))}catch(e){} return true}
-function wrap(state,name){const id="a"+Date.now().toString(36), r={v:2,active:id,updatedAt:0,accounts:{[id]:{name:name||"Основной",state:fix(state)}}}; migAccounts(r); return r}
+function wrap(state,name){const id="a"+Date.now().toString(36), r={v:2,active:id,updatedAt:0,accounts:{[id]:{name:name||"Основной",state:fix(state)}}}; migAccounts(r); stockReconcile(r.accounts[id].state); return r}
 function fixRoot(r){ migFail=[];
   if(!r||typeof r!=="object") return wrap(blankState());
   if(r.v!==2) return wrap(r);
   if(!r.accounts||!Object.keys(r.accounts).length) return wrap(blankState());
   Object.values(r.accounts).forEach(a=>{a.state=fix(a.state); if(!a.name) a.name="Аккаунт"});
-  migAccounts(r);
+  migAccounts(r); Object.values(r.accounts).forEach(a=>stockReconcile(a.state));
   if(!r.accounts[r.active]) r.active=Object.keys(r.accounts)[0];
   r.updatedAt=r.updatedAt||0; return r;
 }
@@ -1957,7 +1973,7 @@ function stockSub(cid,need){const k=grpKey(cid), own=findOwn(cid), ex=own&&stHas
 // списать из запасов с учётом замен: сначала сам продукт, потом замены, где больше
 function stTakeGroup(pid,g,why){const k=grpKey(pid), first=ownId(pid), out=[]; let left=num(g); if(!(left>0)) return out;
   const ids=Object.keys(ST().items).filter(id=>P(id)&&grpKey(id)===k&&stG(id)>0).sort((a,b)=>(b===first)-(a===first)||stG(b)-stG(a));
-  for(const id of ids){if(left<=0.5) break; const t=stTake(id,left,why); if(t>0){out.push([id,t]); left-=t}} return out}
+  for(const id of ids){if(left<=0.5) break; const x=stTakeP(id,left,why); if(x.t>0){out.push([id,x.t,x.parts,x.e]); left-=x.t}} return out}
 // обязательный ли продукт в блюде: основа (мясо, рыба, яйца, творог) и гарнир. Овощи, соусы, сыр, масло — можно без них
 function isEss(cid,g,items){g=num(g); if(g<=15) return false; const r=homeRole(cid); if(r==="veg"||r==="oil"||r==="fruit") return false;
   if(["meat","egg","carb","bread","oats","dairy","ham"].includes(r)) return true;
@@ -3004,6 +3020,8 @@ const buyHtml=b=>b?`<span class="amt">${esc(b.main)}${b.sub?`<small>${esc(b.sub)
 const curWeekIso=()=>isoOf(new Date(weekStart()));
 // Стандартный список: по базовой неделе рациона (правки отдельных дней его не меняют)
 function shopNeed(){const need={}; for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=wdOf(iso); S.slots.forEach(s=>{const bs=(S.baseSchedule||S.schedule)[d]||{}; const v=dmMeal(iso,s.key)||s.variants[Math.min(bs[s.key]||0,s.variants.length-1)]; (v&&!v.ready?v.items:[]).forEach(it=>{need[it.pid]=(need[it.pid]||0)+num(it.g)})});} const nb=nbSet(); Object.keys(need).forEach(id=>{if(nb.has(id)) delete need[id]}); return need}
+// купленная партия: для отмены покупки (sh.lot — прежние версии его не замечают)
+function shLot(id,lk){const sh=SH(); if(!lk) return; sh.lot=sh.lot&&typeof sh.lot==="object"?sh.lot:{}; sh.lot[id]=lk}
 function shopState(id,need){
   need=(need||0)+stMin(id); const p=P(id), sh=SH(), have=stG(id), left=need-have;
   if(sh.bought[id]) return {cls:"ok",txt:"куплено",left:0,bought:true};
@@ -3088,8 +3106,8 @@ document.addEventListener("click",e=>{
     if(b.dataset.x){const x=sh.extra.find(y=>y.id===b.dataset.x); if(!x) return; const p=P(x.pid), st=unitOf(p)==="pc"?p.pieceG:50; x.g=Math.max(0,num(x.g)+st*d); commit(); if(ctx.shX) sheetShopX(ctx.shX); return}
     const id=b.dataset.id, p=P(id), st=unitOf(p)==="pc"?p.pieceG:100; stSet(id,Math.max(0,stG(id)+st*d),"Правка"); delete sh.bought[id]; commit(); if(ctx.shId) sheetShopItem(ctx.shId); return}
   if(a==="sh_buy"){const id=b.dataset.id, p=P(id);
-    if(sh.bought[id]){const g=num(sh.bought[id]); if(g>0) stTake(id,g,"Отмена покупки"); delete sh.bought[id]}
-    else {const x=shopState(id,needAhead(7)[id]||0); let g=0; if(x.left>0) g=buyPlan(p,x.left).g; if(g>0) stPut(id,g,"Покупка"); else if(!stHas(id)) stSet(id,0,"Добавлен"); sh.bought[id]=g||true}
+    if(sh.bought[id]){const g=num(sh.bought[id]); if(g>0) stUnbuy(id,g,(sh.lot||{})[id],"Отмена покупки"); delete sh.bought[id]; if(sh.lot) delete sh.lot[id]}
+    else {const x=shopState(id,needAhead(7)[id]||0); let g=0; if(x.left>0) g=buyPlan(p,x.left).g; if(g>0) shLot(id,stPut(id,g,"Покупка")); else if(!stHas(id)) stSet(id,0,"Добавлен"); sh.bought[id]=g||true}
     if(ctx.shId) closeSheet(); commit(); return}
   if(a==="sh_reset"){document.getElementById("shMsg").innerHTML=`<div class="hint warn">Начать список на новую неделю? Отметки «куплено» обнулятся, «Другие блюда» очистятся. Запасы и наборы останутся.</div><button class="btn danger block" data-act="sh_resetok">Да, новая неделя</button>`; return}
   if(a==="sh_resetok"){sh.bought={}; sh.extra=[]; sh.week=curWeekIso(); shFilter="buy"; commit(); return}
@@ -3104,7 +3122,7 @@ document.addEventListener("click",e=>{
   if(a==="shx_dish"){openSheet("Какое блюдо?",`<div class="field"><label for="shxN">Порций</label><input id="shxN" type="number" inputmode="numeric" value="2"></div><div class="list">${S.dishes.map(d=>`<button class="row" data-act="shx_dishok" data-id="${esc(d.id)}"><span class="w"><span class="n">${esc(d.name)}</span><span class="h">${esc(d.items.map(it=>(P(it.pid)?.name||"?").split(" (")[0]).join(", "))}</span></span><span class="r">+</span></button>`).join("")}</div>`); return}
   if(a==="shx_dishok"){const d=S.dishes.find(x=>x.id===b.dataset.id), n=Math.max(1,num(document.getElementById("shxN").value)||1); if(!d) return; const src=d.name+" ×"+n;
     d.items.forEach(it=>{if(P(it.pid)) shxPush(it.pid,num(it.g)*n,src)}); closeSheet(); commit(); return}
-  if(a==="shx_buy"){const x=sh.extra.find(y=>y.id===b.dataset.x); if(x){x.bought=!x.bought; const bg=(buyPlan(P(x.pid),num(x.g))||{g:num(x.g)}).g; if(x.bought){x.boughtG=bg; stPut(x.pid,bg,"Покупка: "+(x.src||"другое"))} else stTake(x.pid,num(x.boughtG)||bg,"Отмена покупки"); if(ctx.shX) closeSheet(); commit()} return}
+  if(a==="shx_buy"){const x=sh.extra.find(y=>y.id===b.dataset.x); if(x){x.bought=!x.bought; const bg=(buyPlan(P(x.pid),num(x.g))||{g:num(x.g)}).g; if(x.bought){x.boughtG=bg; const lk=stPut(x.pid,bg,"Покупка: "+(x.src||"другое")); if(lk) x.lot=lk} else {stUnbuy(x.pid,num(x.boughtG)||bg,x.lot,"Отмена покупки"); delete x.lot} if(ctx.shX) closeSheet(); commit()} return}
   if(a==="shx_del"){sh.extra=sh.extra.filter(y=>y.id!==b.dataset.x); closeSheet(); commit(); return}
   if(a==="shx_clear"){sh.extra=[]; commit(); return}
   if(a==="shx_save"){openSheet("Сохранить набор",`<div class="field"><label for="shxName">Название</label><input id="shxName" placeholder="Например: Гости в субботу"></div><button class="btn primary block" data-act="shx_saveok">Сохранить</button>`); return}
@@ -3476,7 +3494,7 @@ const PARTS=[[0.5,"½"],[0.75,"¾"],[1,"Как в плане"],[1.25,"+¼"],[1.5
 const partTxt=f=>f===1?"":f===0?"пропущен":(PARTS.find(x=>x[0]===f)||[0,"×"+f])[1];
 function sheetPart(k){const sl=S.slots.find(x=>x.key===k); if(!sl) return; const cur=partOf(k), m=sumItems(mealFor(sl,todayIdx).items);
   openSheet(esc(sl.name)+": сколько съели",`<div class="note">По плану ${r(m[0])} ккал. Отметьте, если съели меньше или больше: итог дня и запасы пересчитаются.</div><div class="part-g">${PARTS.map(([f,l])=>`<button class="btn${f===cur?" primary":""}" data-act="eat_pset" data-k="${esc(k)}" data-f="${f}"><b>${l}</b><small class="num">${r(m[0]*f)} ккал</small></button>`).join("")}</div>`)}
-function setPart(k,f){ensureToday(); const s=ST(), uk=isoToday()+"|"+k; if(s.used[uk]){s.used[uk].forEach(([id,g])=>unUse(id,g,"Правка порции")); delete s.used[uk]}
+function setPart(k,f){ensureToday(); const s=ST(), uk=isoToday()+"|"+k; if(s.used[uk]){s.used[uk].forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: правка порции",pt,e)); delete s.used[uk]}
   S.eaten.part=S.eaten.part||{}; if(f===1) delete S.eaten.part[k]; else S.eaten.part[k]=f; if(!S.eaten.done.includes(k)) S.eaten.done.push(k); stockEatSlot(k)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="eat_part"){hideUndo(); sheetPart(b.dataset.k); return}
@@ -3832,12 +3850,41 @@ const stHas=pid=>!!(pid&&ST().items[pid]);
 const stG=pid=>stHas(pid)?num(ST().items[pid].g):0;
 const prodOf=pid=>P(pid)||CATALOG.find(c=>c.id===pid)||null;
 function ownId(pid){const p=P(pid); if(p) return p.id; const o=findOwn(pid); return o?o.id:null}
-function stLog(pid,d,why){const s=ST(), last=s.log[s.log.length-1];
-  if(last&&last.pid===pid&&last.why===why&&why==="Правка"&&Date.now()-last.t<90000){last.d=Math.round((last.d+d)*10)/10; last.t=Date.now()} else s.log.push({t:Date.now(),pid,d:Math.round(d*10)/10,why});
-  if(s.log.length>500) s.log.splice(0,s.log.length-500)}
-function stSet(pid,g,why){if(!pid) return; const s=ST(); const it=s.items[pid]||(s.items[pid]={g:0,added:isoToday()}); const old=num(it.g); it.g=Math.max(0,Math.round(num(g)*10)/10); const d=it.g-old; if(Math.abs(d)>=0.1) stLog(pid,d,why||"Правка")}
-function stPut(pid,g,why){if(!pid||!(g>0)) return; stSet(pid,stG(pid)+g,why)}
-function stTake(pid,g,why){if(!stHas(pid)||!(g>0)) return 0; const t=Math.min(stG(pid),g); if(t>0) stSet(pid,stG(pid)-t,why); return t}
+/* Журнал движений: каждое изменение количества — запись {id,t,pid,d,why,k,lots:[[партия,±г]]}; отмена — обратная запись с rev (ID отменённой).
+   Записи не удаляются и не переписываются (кроме склейки подряд идущих «Правка» одного продукта за 90 с). Хранятся последние 500. */
+const LOT_ID=()=>uid("l");
+const ST_KIND=[[/^Отмена/,"undo"],[/^(Покупка|Чек)/,"buy"],[/^Приготовил/,"cook"],[/^(Съел|Вне плана)/,"eat"],[/^Порча/,"spoil"]];
+const stKind=why=>(ST_KIND.find(([re])=>re.test(why))||[0,"adj"])[1];
+function stLog(pid,d,why,lots,x){const s=ST(), last=s.log[s.log.length-1], k=stKind(why);
+  if(last&&last.pid===pid&&last.why===why&&why==="Правка"&&Date.now()-last.t<90000&&!s.log.some(e=>e.rev&&e.rev===last.id)){last.d=Math.round((last.d+d)*10)/10; last.t=Date.now(); if(lots) last.lots=(last.lots||[]).concat(lots); return last}
+  const e=Object.assign({id:uid("m"),t:Date.now(),pid,d:Math.round(d*10)/10,why,k},lots&&lots.length?{lots}:{},x||{}); s.log.push(e);
+  if(s.log.length>500) s.log.splice(0,s.log.length-500); return e}
+// запись запаса с партиями
+function stIt(pid){const s=ST(); const it=s.items[pid]||(s.items[pid]={g:0,added:isoToday(),lots:[]}); if(!Array.isArray(it.lots)) STOCK.init(it,LOT_ID); return it}
+// положить партией: o.exp — срок, o.lot — добавить в эту партию. Возвращает [партия, запись журнала]
+function stPutLot(pid,g,why,o){if(!pid||!(num(g)>0)) return null; o=o||{}; const it=stIt(pid), pt=STOCK.put(it,g,{id:o.lot,in:isoToday(),exp:o.exp||null},LOT_ID); if(!pt) return null;
+  const e=stLog(pid,pt[1],why,[[pt[0],pt[1]]],o.x); return [pt[0],e.id]}
+// взять по FEFO: {t, parts:[[партия,г,срок,дата]], e — запись журнала}
+function stTakeP(pid,g,why,x){if(!stHas(pid)||!(num(g)>0)) return {t:0,parts:[]}; const it=stIt(pid), parts=STOCK.take(it,Math.min(num(g),stG(pid))), t=Math.round(parts.reduce((a,p)=>a+p[1],0)*10)/10;
+  const e=t>0?stLog(pid,-t,why,parts.map(p=>[p[0],-p[1]]),x):null; return {t,parts,e:e&&e.id}}
+// установить остаток: прибавка — новая партия (срок exp), убыль — по FEFO
+function stSet(pid,g,why,exp){if(!pid) return; const it=stIt(pid), d=Math.round((Math.max(0,num(g))-num(it.g))*10)/10;
+  if(d>=0.1) stPutLot(pid,d,why||"Правка",{exp}); else if(d<=-0.1) stTakeP(pid,-d,why||"Правка")}
+function stPut(pid,g,why,exp){const r=stPutLot(pid,g,why,{exp}); return r}
+function stTake(pid,g,why){return stTakeP(pid,g,why).t}
+// вернуть взятое: в те же партии, если известны
+function stBack(pid,g,why,parts,rev){if(!pid||!(num(g)>0)) return; const it=stIt(pid);
+  if(parts&&parts.length){STOCK.putBack(it,parts); stLog(pid,parts.reduce((a,p)=>a+p[1],0),why,parts.map(p=>[p[0],p[1]]),rev?{rev}:null)} else stPutLot(pid,g,why,{x:rev?{rev}:null})}
+// отменить покупку: из купленной партии убирается только то, что в ней осталось (съеденное не возвращается)
+function stUnbuy(pid,g,lk,why){const it=ST().items[pid]; if(!it) return 0;
+  if(Array.isArray(lk)&&it.lots&&it.lots.some(l=>l.id===lk[0])){const pt=STOCK.takeLot(stIt(pid),lk[0],g); if(!pt) return 0; stLog(pid,-pt[1],why,[[pt[0],-pt[1]]],{rev:lk[1]}); return pt[1]}
+  if(Array.isArray(lk)) return 0; // партия уже израсходована
+  return stTake(pid,g,why)} // покупка из прежней версии: партия неизвестна
+// списать испорченную партию целиком
+function stSpoil(pid,lotId){const it=ST().items[pid]; if(!it) return 0; const pt=STOCK.takeLot(stIt(pid),lotId,null); if(!pt) return 0; stLog(pid,-pt[1],"Порча",[[pt[0],-pt[1]]]); return pt[1]}
+// повторная обработка одной и той же операции (тот же чек): ключ операции запоминается
+function stOpSeen(key){const o=ST().ops; return !!(o&&o[key])}
+function stOpMark(key){const s=ST(); if(!s.ops||typeof s.ops!=="object") s.ops={}; s.ops[key]=isoToday(); Object.keys(s.ops).forEach(k=>{if(daysBetween(s.ops[k],isoToday())>120) delete s.ops[k]})}
 function catOfP(p){ if(!p) return "Другое"; const it=ST().items[p.id]; if(it&&it.cat) return it.cat; const c=CATALOG.find(x=>x.id===(p.catId||p.id)); if(c) return c.cat;
   const k=Math.max(1,p.kcal); if(p.p*4/k>=0.4) return "Белок"; if(p.f*9/k>=0.6) return "Жиры"; if(p.kcal<90) return "Овощи и фрукты"; return "Углеводы" }
 const STCATS=["Белок","Углеводы","Овощи и фрукты","Жиры","Другое"];
@@ -3853,7 +3900,7 @@ const rdById=id=>RD().find(b=>b.id===id);
 function rdAdd(name,dish,n,items){const mac=sumItems(items.map(([pid,g])=>({pid,g})));
   const b={id:uid("rd"),name,dish:dish||null,n,items,mac:mac.map(v=>Math.round(v*10)/10),made:isoToday(),exp:isoAdd(isoToday(),3),skip:[]}; RD().push(b); return b}
 // вернуть списанное: продукт в запасы или порцию в контейнер
-function unUse(id,g,why){if(String(id).startsWith("ready:")){const b=rdById(String(id).slice(6)); if(b) b.n=Math.round((b.n+num(g))*100)/100; return} stPut(id,g,why)}
+function unUse(id,g,why,parts,rev){if(String(id).startsWith("ready:")){const b=rdById(String(id).slice(6)); if(b) b.n=Math.round((b.n+num(g))*100)/100; return} stBack(id,g,why,parts,rev)}
 const RD_SLOTS=()=>{const k=S.slots.map(s=>s.key).filter(k=>k==="lunch"||k==="dinner"); return k.length?k:S.slots.slice(1,2).map(s=>s.key)};
 // какие порции в какой день и приём: {iso:{slot:batchId}}; ближайший срок — первым
 function rdAlloc(){const out={}, today=isoToday(), done=S.eaten&&S.eaten.date===dateKey?S.eaten.done:[], sl=RD_SLOTS();
@@ -3882,7 +3929,7 @@ function stockEatSlot(key){
     const pf=partOf(key), dm=dmMeal(isoToday(),key), rb=dm&&dm.ready?rdById(dm.ready):null;
     if(dm&&dm.ready){ if(rb&&pf>0){const t=Math.min(rb.n,pf); rb.n=Math.round((rb.n-t)*100)/100; used.push(["ready:"+rb.id,t])} }
     else mealFor(slot,todayIdx).items.forEach(it=>used.push(...stTakeGroup(it.pid,num(it.g)*pf,"Съел: "+slot.name))); s.used[k]=used;
-  } else if(s.used[k]){ s.used[k].forEach(([id,g])=>unUse(id,g,"Отмена: "+slot.name)); delete s.used[k] }
+  } else if(s.used[k]){ s.used[k].forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: "+slot.name,pt,e)); delete s.used[k] }
   Object.keys(s.used).forEach(x=>{if(daysBetween(x.split("|")[0],isoToday())>3) delete s.used[x]});
 }
 function stockForExtra(x){
@@ -3890,7 +3937,7 @@ function stockForExtra(x){
   list.forEach(([pid,g])=>used.push(...stTakeGroup(pid,num(g),"Вне плана: "+x.name)));
   return Object.assign({},x,{used});
 }
-function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g])=>unUse(id,g,"Отмена: "+x.name)) }
+function stockUndoExtra(x){ if(x&&Array.isArray(x.used)) x.used.forEach(([id,g,pt,e])=>unUse(id,g,"Отмена: "+x.name,pt,e)) }
 
 /* сколько нужно по плану */
 function needAhead(days){const need={}; ensureToday();
@@ -3902,7 +3949,7 @@ function stAmt(p,g){const u=unitOf(p); return u==="ml"?fmtMl(g):u==="pc"?pcsTxt(
 
 /* ---------- Вкладка «Запасы» ---------- */
 function viewStock(){
-  const s=ST(), ids=Object.keys(s.items).filter(id=>P(id)), have=ids.filter(id=>stG(id)>0), weekNeed=shopNeed();
+  const s=ST(), ids=Object.keys(s.items).filter(id=>P(id)), have=ids.filter(id=>stG(id)>0), weekNeed=shopNeed(), ah=stView==="home"?needAhead(7):{};
   const T={home:["Запасы продуктов","Дома"],gen:["Из того, что есть дома","Что приготовить"],plan:["Рацион из запасов","План"],log:["Покупки, списания, правки","История"]}[stView]||["",""];
   const lead=stView==="home"?leadHtml("Что сейчас есть дома. Списывается само, когда отмечаете «Съел», пополняется галочкой «куплено» в покупках."):"";
   const plus=stView==="home"?`<button class="hbtn" data-act="st_plus" aria-label="Добавить в запасы"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`:"";
@@ -3922,7 +3969,8 @@ function viewStock(){
   const groups={}; ids.forEach(id=>{const c=stG(id)>0?catOfP(P(id)):"Закончились"; (groups[c]=groups[c]||[]).push(id)});
   [...STCATS,"Закончились"].filter(c=>groups[c]).forEach(c=>{
     h+=`<div class="grp">${c}</div><section class="card cells">${groups[c].sort((a,b)=>P(a).name.localeCompare(P(b).name)).map(id=>{const p=P(id), it=s.items[id], g=stG(id), wn=weekNeed[id];
-      const sub=[it.exp?expTxt(it.exp):"", wn&&g>0?"на "+Math.max(0,Math.floor(g/(wn/7)))+" дн. по рациону":""].filter(Boolean).join(" · ");
+      const rs=STOCK.reserve(g,ah[id]||0), nl=Array.isArray(it.lots)?STOCK.live(it).length:0;
+      const sub=[it.exp?expTxt(it.exp)+(nl>1?" (ближайшая из "+nl+" партий)":""):"", wn&&g>0?"на "+Math.max(0,Math.floor(g/(wn/7)))+" дн. по рациону":"", rs.res>0?(rs.free>0?"свободно "+stAmt(p,rs.free):"всё под меню"):""].filter(Boolean).join(" · ");
       const dl=daysLeft(it.exp);
       return `<button class="prow" data-act="st_edit" data-id="${esc(id)}"><span class="w"><span class="n">${nameHtml(p)}</span>${sub?`<span class="h${dl!=null&&dl<=2?" t-warn":""}">${esc(sub)}</span>`:""}</span><span class="shi-r num">${g>0?stAmt(p,g):"0"}</span></button>`}).join("")}</section>`});
   h+=`<button class="btn block" data-act="ck_open">Быстрая проверка: что осталось</button><button class="lnk" data-act="st_v" data-v="log">История изменений</button>`;
@@ -3961,15 +4009,22 @@ const uName=(p,u)=>u==="pc"?(p.pieceName||"шт"):u==="ml"?"мл":"г";
 function sheetStock(pid,isNew){
   const p=P(pid); if(!p) return; const it=ST().items[pid]||{}; ctx={mode:"stockEdit",pid,isNew}; const g=isNew&&!stHas(pid)?(p.pieceG&&unitOf(p)==="pc"?p.pieceG:500):stG(pid);
   const hist=ST().log.filter(x=>x.pid===pid).slice(-6).reverse();
+  const L=stHas(pid)?STOCK.live(stIt(pid)).slice().sort(STOCK.fefo):[], many=L.length>1, rs=STOCK.reserve(stG(pid),needAhead(7)[pid]||0);
+  const lots=L.length&&!isNew?`<div class="grp" style="margin-top:4px">Партии · расходуются по сроку</div><div class="list">${L.map(l=>{const dl=daysLeft(l.exp);
+    return `<div class="row frow lotrow" style="cursor:default" data-key="lot-${esc(l.id)}"><span class="w"><span class="n num">${stAmt(p,l.g)}</span><span class="h${dl!=null&&dl<=2?" t-warn":""}">${l.in?"с "+dateTxt(l.in):"дата не известна"}${l.exp?" · "+expTxt(l.exp):""}</span></span>
+      ${many?`<input class="lotexp" type="date" data-lotexp="${esc(l.id)}" value="${l.exp||""}" aria-label="Годен до: партия ${stAmt(p,l.g)}">`:""}<button class="btn small${dl!=null&&dl<0?" danger":""}" data-act="st_spoil" data-lot="${esc(l.id)}" aria-label="Испортилось: списать партию ${stAmt(p,l.g)}">Испортилось</button></div>`}).join("")}</div>`:"";
+  const resTxt=!isNew&&rs.res>0?`<div class="note">Под меню на 7 дней: ${stAmt(p,rs.res)}${rs.free>0?" · свободно "+stAmt(p,rs.free):" · свободного нет"}${rs.short>0?" · не хватает "+stAmt(p,rs.short):""}. Резерв ничего не списывает: спишется, когда отметите «Съел».</div>`:"";
   openSheet(esc(p.name),`
     <span class="flabel">Сколько дома</span>
     <div class="stepper"><button class="btn" data-act="st_step" data-d="-1" aria-label="Меньше">−</button><div class="field"><input id="stQ" type="text" inputmode="decimal" autocomplete="off" value="${inUnit(p,g)}" aria-label="Количество"></div><button class="btn" data-act="st_step" data-d="1" aria-label="Больше">+</button></div>
     <div class="seg" id="stU">${stUnits(p).map(u=>`<button data-act="st_unit" data-v="${u}" aria-pressed="${unitOf(p)===u}">${esc(uName(p,u))}</button>`).join("")}</div>
     ${p.pieceG?`<div class="note">1 ${esc(p.pieceName||"шт")} = ${fmtW(p.pieceG)} г. Миллилитры считаются как граммы.</div>`:`<div class="note">Миллилитры считаются как граммы (для молока и кефира это почти точно).</div>`}
-    <div class="grid2"><div class="field"><label for="stExp">Годен до</label><input id="stExp" type="date" value="${it.exp||""}"></div><div class="field"><label for="stCat">Категория</label><select id="stCat">${STCATS.map(c=>`<option ${catOfP(p)===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
+    ${resTxt}
+    <div class="grid2"><div class="field"><label for="stExp">${many?"Годен до — для добавленного":"Годен до"}</label><input id="stExp" type="date" value="${many?"":it.exp||""}"></div><div class="field"><label for="stCat">Категория</label><select id="stCat">${STCATS.map(c=>`<option ${catOfP(p)===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
     <div class="field"><label for="stMin">Держать дома не меньше${p.pieceG&&unitOf(p)==="pc"?", "+esc(p.pieceName||"шт"):unitOf(p)==="ml"?", мл":", г"}</label><input id="stMin" type="text" inputmode="decimal" autocomplete="off" value="${it.min?inUnit(p,it.min):""}" placeholder="не следить"></div>
     <button class="btn primary block" data-act="st_save">${isNew?"Добавить в запасы":"Сохранить"}</button>
     <button class="lnk" data-act="st_prod" data-id="${esc(pid)}">Изменить название и КБЖУ</button>
+    ${lots}
     ${stHas(pid)&&!isNew?`<button class="btn danger block" data-act="st_del">Убрать из запасов</button>`:""}
     ${hist.length?`<div class="grp" style="margin-top:4px">Последние изменения</div><div class="list">${hist.map(x=>`<div class="row" style="cursor:default;padding:7px 0"><span class="w"><span class="h">${esc(x.why)} · ${new Date(x.t).toLocaleDateString("ru-RU",{day:"numeric",month:"short"})}</span></span><span class="r num">${x.d>0?"+":"−"}${stAmt(p,Math.abs(x.d))}</span></div>`).join("")}</div>`:""}`);
 }
@@ -4066,8 +4121,12 @@ document.addEventListener("click",e=>{
   if(a==="st_unit"){const p=P(ctx.pid), q=document.getElementById("stQ"), g=fromUnit(p,num(q.value)); SH().unit[p.id]=b.dataset.v; q.value=inUnit(p,g); document.querySelectorAll("#stU button").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); return}
   if(a==="st_step"){const p=P(ctx.pid), q=document.getElementById("stQ"), u=unitOf(p), st=u==="pc"?1:u==="ml"?100:50; q.value=Math.max(0,Math.round((num(q.value)+st*(+b.dataset.d))*10)/10); return}
   if(a==="st_save"){const p=P(ctx.pid), g=fromUnit(p,num(document.getElementById("stQ").value)), ex=document.getElementById("stExp").value, cat=document.getElementById("stCat").value;
-    const was=stHas(p.id); stSet(p.id,g,was?"Правка":"Добавлен"); const it=ST().items[p.id]; it.exp=ex||null; const mn=fromUnit(p,num(document.getElementById("stMin").value)); if(mn>0) it.min=mn; else delete it.min; if(cat!==catOfP(Object.assign({},p,{id:"__"}))) it.cat=cat; else delete it.cat; if(!was) it.added=isoToday(); closeSheet(); commit(); return}
-  if(a==="st_del"){const id=ctx.pid; stLog(id,-stG(id),"Убран из запасов"); delete ST().items[id]; closeSheet(); commit(); return}
+    const was=stHas(p.id), L0=was?STOCK.live(stIt(p.id)):[];
+    document.querySelectorAll("[data-lotexp]").forEach(i=>{const l=stIt(p.id).lots.find(x=>x.id===i.dataset.lotexp); if(l) l.exp=i.value||null});
+    if(L0.length<=1) stIt(p.id).lots.forEach(l=>l.exp=ex||null); STOCK.sync(stIt(p.id));
+    stSet(p.id,g,was?"Правка":"Добавлен",ex||null); const it=ST().items[p.id]; if(!STOCK.live(it).length) it.exp=ex||null; const mn=fromUnit(p,num(document.getElementById("stMin").value)); if(mn>0) it.min=mn; else delete it.min; if(cat!==catOfP(Object.assign({},p,{id:"__"}))) it.cat=cat; else delete it.cat; if(!was) it.added=isoToday(); closeSheet(); commit(); return}
+  if(a==="st_del"){const id=ctx.pid; stTakeP(id,stG(id),"Убран из запасов"); delete ST().items[id]; closeSheet(); commit(); return}
+  if(a==="st_spoil"){const id=ctx.pid; stSpoil(id,b.dataset.lot); commit(); sheetStock(id,false); return}
   if(a==="gen_mode"){genMode=b.dataset.v; render(); return}
   if(a==="gen_all"){genShowAll=true; render(); return}
   if(a==="gen_open"){const c=genCands().find(x=>x.key===b.dataset.k); if(!c) return; ctx={gen:{key:c.key,k:genK(c,genTarget()),subs:{}}}; sheetGen(); return}
@@ -4547,6 +4606,11 @@ function offerUndo(before,label,extra){
   clearTimeout(undoTimer); undoTimer=setTimeout(hideUndo,5000);
 }
 function hideUndo(){const el=document.getElementById("toast"); if(el){el.classList.remove("show"); el.hidden=true; el.innerHTML=""} undoSnap=null; clearTimeout(undoTimer)}
+// «Отменить» возвращает данные как были, но журнал запасов не теряет записей: сделанные движения остаются, к ним — обратные
+function undoKeepLog(cur,st){const L=cur.stock&&cur.stock.log||[], have=new Set(((st.stock||{}).log||[]).map(e=>e&&e.id).filter(Boolean));
+  const add=L.filter(e=>e&&e.id&&!have.has(e.id)); if(!add.length||!st.stock) return; const t=Date.now();
+  st.stock.log=(st.stock.log||[]).concat(add,add.slice().reverse().map(e=>Object.assign({id:uid("m"),t,pid:e.pid,d:-e.d,why:"Отмена: "+e.why,k:"undo",rev:e.id},e.lots?{lots:e.lots.map(([l,g])=>[l,-g])}:{})));
+  if(st.stock.log.length>500) st.stock.log.splice(0,st.stock.log.length-500)}
 function undoable(label,fn){const before=snapState(); fn(); offerUndo(before,typeof label==="function"?label():label)}
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
@@ -4555,7 +4619,7 @@ document.addEventListener("click",e=>{
   if(a==="snap_ok"){let o=null; try{o=JSON.parse(localStorage.getItem(b.dataset.k))}catch(err){} if(!o||!o.data) return; let r; try{r=JSON.parse(o.data)}catch(err){return}
     snapSave("import",JSON.stringify(ROOT)); migFail=[]; useRoot(r); mode="today"; tab="today"; gPage=null; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0); return}
   if(a==="bk_preok"){const pc=preCopy(); if(!pc) return; try{useRoot(JSON.parse(pc.data))}catch(err){return} mode="today"; tab="today"; gPage=null; commit(); window.scrollTo(0,0); return}
-  if(a==="undo"){const u=undoSnap; hideUndo(); if(u&&u.acc===ROOT.active){const st=fix(JSON.parse(u.json)); ROOT.accounts[ROOT.active].state=st; S=st; closeSheet(); commit()} return}
+  if(a==="undo"){const u=undoSnap; hideUndo(); if(u&&u.acc===ROOT.active){const st=fix(JSON.parse(u.json)); undoKeepLog(S,st); ROOT.accounts[ROOT.active].state=st; S=st; closeSheet(); commit()} return}
   const lab=UNDO_ACTS[a]; if(!lab) return;
   const before=snapState(); setTimeout(()=>offerUndo(before,typeof lab==="function"?lab(b):lab,a==="eat"&&S.eaten.done.includes(b.dataset.k)?`<button data-act="eat_part" data-k="${esc(b.dataset.k)}">Порция</button>`:""),0);
 },true);
@@ -4809,7 +4873,7 @@ function rcShow(items){
   const known=ctx.rc.filter(x=>x.pid).length;
   openSheet("Проверьте чек",`<div class="note">Строк: ${ctx.rc.length}, узнано: ${known}. Поправьте, где продукт угадан неверно; строки «не продукт» пропустятся. Выбор запомнится для следующих чеков.</div>
     <div id="rcList" class="rc-list"></div>
-    <button class="btn primary block" data-act="rc_ok" id="rcOk"></button><button class="btn block" data-act="rc_back">Назад к тексту</button>`);
+    <div id="rcDup"></div><button class="btn primary block" data-act="rc_ok" id="rcOk"></button><button class="btn block" data-act="rc_back">Назад к тексту</button>`);
   rcRender();
 }
 document.addEventListener("change",e=>{const t=e.target; if(!t||!ctx.rc) return;
@@ -4825,7 +4889,9 @@ document.addEventListener("click",e=>{
     if(!items.length){document.getElementById("rcMsg").innerHTML=`<div class="hint warn">Не нашёл строк с ценами. Нужен текст, где у товара есть цена вида 1,99.</div>`; return}
     rcShow(items); return}
   if(a==="rc_back"){const t=ctx.rcText||""; sheetReceipt(); ctx.rcText=t; document.getElementById("rcIn").value=t; return}
-  if(a==="rc_ok"){const L=(ctx.rc||[]).filter(x=>x.pid); if(!L.length) return; const before=snapState(); S.rcMap=S.rcMap||{}; const sh=SH();
+  if(a==="rc_ok"){const L=(ctx.rc||[]).filter(x=>x.pid); if(!L.length) return;
+    const key="rc:"+rcHash(L); if(stOpSeen(key)&&!b.dataset.again){const m=document.getElementById("rcDup"); if(m) m.innerHTML=`<div class="hint warn">Этот чек уже загружен — продукты из него уже в «Дома». Если это другая покупка с тем же составом, загрузите ещё раз.</div><button class="btn block" data-act="rc_ok" data-again="1">Это другая покупка — загрузить</button>`; return}
+    const before=snapState(); S.rcMap=S.rcMap||{}; const sh=SH(); stOpMark(key);
     L.forEach(it=>{const pid=P(it.pid)?it.pid:ensureProd(it.pid), p=P(pid), g=it.n*it.g;
       S.rcMap[rcKey(it.raw)]=pid; if(!it.kg){S.rcG=S.rcG||{}; S.rcG[rcKey(it.raw)]=it.g} stPut(pid,g,"Чек");
       if(it.price>0&&it.g>0) p.price={eur:Math.round(it.price/it.n*100)/100,g:it.g,t:Date.now()};
@@ -4833,6 +4899,8 @@ document.addEventListener("click",e=>{
     const tot=L.reduce((a,x)=>a+num(x.price),0); if(tot>0){S.spend=(S.spend||[]).slice(-300); S.spend.push({iso:isoToday(),sum:Math.round(tot*100)/100,n:L.length})}
     closeSheet(); commit(); offerUndo(before,`Из чека в «Дома»: ${L.length} ${plural(L.length,["продукт","продукта","продуктов"])}`); return}
 });
+// отпечаток чека: строки, количество, вес, цена
+function rcHash(L){const t=JSON.stringify(L.map(x=>[x.raw,x.n,x.g,x.price])); let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return (h>>>0).toString(36)+"_"+L.length}
 var IC_RECEIPT='<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>';
 
 /* ==================== ДОМА: МИНИМУМ, СКОРО ИСПОРТИТСЯ, БЫСТРАЯ ПРОВЕРКА ==================== */
@@ -5107,7 +5175,7 @@ document.addEventListener("click",e=>{
   if(a==="wk_day"){closeSheet(); mode="food"; tab="day"; selDay=+b.dataset.d; render(); window.scrollTo(0,0); return}
   if(a==="wk_reset"){const before=snapState(); wkReset(); commit(); offerUndo(before,"Вернулся ваш рацион"); return}
   if(a==="sh_all"){const sh=SH(), ah=needAhead(7), before=snapState(); let n=0;
-    Object.keys(shopKeys()).forEach(id=>{if(!P(id)||sh.bought[id]) return; const x=shopState(id,ah[id]||0); if(!(x.left>0)) return; const g=buyPlan(P(id),x.left).g; stPut(id,g,"Покупка"); sh.bought[id]=g; n++});
+    Object.keys(shopKeys()).forEach(id=>{if(!P(id)||sh.bought[id]) return; const x=shopState(id,ah[id]||0); if(!(x.left>0)) return; const g=buyPlan(P(id),x.left).g; shLot(id,stPut(id,g,"Покупка")); sh.bought[id]=g; n++});
     commit(); offerUndo(before,`Куплено: ${n} ${plural(n,["продукт","продукта","продуктов"])} — всё в «Дома»`); return}
 });
 
