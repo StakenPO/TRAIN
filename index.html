@@ -1252,12 +1252,52 @@ function fix(s){ // защитить от неполных или старых �
   if(!Array.isArray(s.baseSchedule)||s.baseSchedule.length!==7) s.baseSchedule=clone(d.schedule);
   s.v=1; return s;
 }
-function wrap(state,name){const id="a"+Date.now().toString(36); return {v:2,active:id,updatedAt:0,accounts:{[id]:{name:name||"Основной",state:fix(state)}}}}
-function fixRoot(r){
+/* ---------- Версия схемы данных и миграции ----------
+   state.schema — версия данных аккаунта. Миграция n→n+1 только дописывает поля, старые не трогает:
+   прежняя версия приложения такие данные открывает (лишние поля она не замечает).
+   Миграция идёт на копии; после неё проверяется, что ничего не потерялось. Не сошлось — данные остаются прежними. */
+const SCHEMA=1;
+const MIGS={
+  // 0 → 1: данные до появления номера схемы. Всё нужное уже дописывает fix(), здесь только номер версии
+  1:{up:s=>s}
+};
+// Что не должно пропасть при миграции: число записей и остатки продуктов
+function stateFacts(s){const n=v=>Array.isArray(v)?v.length:v&&typeof v==="object"?Object.keys(v).length:0, st=(s.stock&&s.stock.items)||{};
+  return {products:n(s.products),slots:n(s.slots),variants:(s.slots||[]).reduce((a,x)=>a+n(x&&x.variants),0),dishes:n(s.dishes),weights:n(s.weights),
+    sessions:n(s.train&&s.train.sessions),trainDays:n(s.train&&s.train.days),body:n(s.body&&s.body.entries),dayLog:n(s.dayLog),
+    extras:Object.values(s.extras||{}).reduce((a,x)=>a+n(x),0),dayMenus:n(s.dayMenus),ready:n(s.stock&&s.stock.ready),favRec:n(s.favRec),
+    stock:Object.keys(st).sort().map(id=>id+":"+Math.round((+st[id].g||0)*10)).join(","),profile:JSON.stringify(s.profile||{})}}
+// Миграция одного аккаунта; исходный объект не меняется. Ошибка — исключение с причиной
+function migState(s0){const from=+s0.schema||0; if(from>=SCHEMA) return s0;
+  const before=stateFacts(s0); let x=clone(s0);
+  for(let v=from+1;v<=SCHEMA;v++){const m=MIGS[v]; if(!m) throw new Error("нет миграции до версии "+v); x=m.up(x)||x; x.schema=v}
+  const after=stateFacts(x), keep=MIGS[SCHEMA].changes||[], lost=Object.keys(before).filter(k=>!keep.includes(k)&&before[k]!==after[k]);
+  if(lost.length) throw new Error("после миграции не сходится: "+lost.join(", "));
+  return x}
+let migFail=[]; // аккаунты, которые не удалось обновить (данные у них прежние)
+function migAccounts(r){Object.values(r.accounts).forEach(a=>{try{a.state=migState(a.state)}catch(e){console.warn(e); migFail.push((a.name||"Аккаунт")+": "+e.message)}})}
+// версия самой старой схемы в данных (для копии до обновления)
+function rootSchema(r){if(!r||typeof r!=="object") return SCHEMA; const st=r.accounts?Object.values(r.accounts).map(a=>a&&a.state||{}):[r]; return st.reduce((m,x)=>Math.min(m,+(x&&x.schema)||0),SCHEMA)}
+/* Копии на телефоне: перед обновлением схемы и перед загрузкой резервной копии. Хранятся две последние каждого вида */
+const SNAP_PFX="ration_v2_before_";
+function snapSave(kind,raw,info){if(!raw) return false; const key=SNAP_PFX+kind+"_"+Date.now().toString(36);
+  try{localStorage.setItem(key,JSON.stringify(Object.assign({t:Date.now(),kind,data:raw},info||{})))}catch(e){return false}
+  const ks=snapKeys().filter(k=>k.startsWith(SNAP_PFX+kind+"_")).sort(); while(ks.length>2){try{localStorage.removeItem(ks.shift())}catch(e){}} return true}
+function snapKeys(){const out=[]; try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(k&&k.startsWith(SNAP_PFX)&&k!==PRE_KEY) out.push(k)}}catch(e){} return out}
+function snapList(){return snapKeys().concat(preCopy()?[PRE_KEY]:[]).map(k=>{try{const o=JSON.parse(localStorage.getItem(k)); return o&&o.data?Object.assign({key:k,kind:k===PRE_KEY?"dishdb":o.kind},o):null}catch(e){return null}}).filter(Boolean).sort((a,b)=>b.t-a.t)}
+const MIG_KEY="ration_mig"; // {from,to,t,saved}: данные обновлены; пока нет свежей резервной копии — напоминаем
+const migNote=()=>{try{return JSON.parse(localStorage.getItem(MIG_KEY)||"null")}catch(e){return null}};
+// Запуск: если данные старой схемы — сначала копия как есть, потом миграция
+function migStartup(r,raw){const from=rootSchema(r); if(from>=SCHEMA||!raw) return false;
+  const saved=snapSave("schema"+SCHEMA,raw,{from,to:SCHEMA});
+  try{localStorage.setItem(MIG_KEY,JSON.stringify({from,to:SCHEMA,t:Date.now(),saved}))}catch(e){} return true}
+function wrap(state,name){const id="a"+Date.now().toString(36), r={v:2,active:id,updatedAt:0,accounts:{[id]:{name:name||"Основной",state:fix(state)}}}; migAccounts(r); return r}
+function fixRoot(r){ migFail=[];
   if(!r||typeof r!=="object") return wrap(blankState());
   if(r.v!==2) return wrap(r);
   if(!r.accounts||!Object.keys(r.accounts).length) return wrap(blankState());
   Object.values(r.accounts).forEach(a=>{a.state=fix(a.state); if(!a.name) a.name="Аккаунт"});
+  migAccounts(r);
   if(!r.accounts[r.active]) r.active=Object.keys(r.accounts)[0];
   r.updatedAt=r.updatedAt||0; return r;
 }
@@ -1269,8 +1309,8 @@ function loadLocal(){
   try{const t=localStorage.getItem("ration_v2");
       // Один раз перед первым запуском новой структуры: полная копия данных на этом телефоне
       if(t&&!localStorage.getItem(PRE_KEY)) try{localStorage.setItem(PRE_KEY,JSON.stringify({t:Date.now(),data:t}))}catch(e){}
-      if(t) return JSON.parse(t);
-      const o=localStorage.getItem("ration_v1"); return o?JSON.parse(o):null}catch(e){return null}
+      if(t){loadLocal.raw=t; return JSON.parse(t)}
+      const o=localStorage.getItem("ration_v1"); loadLocal.raw=o; return o?JSON.parse(o):null}catch(e){return null}
 }
 function setSync(st){syncState=st;const el=document.getElementById("sync");if(el)el.outerHTML=syncHtml()}
 function syncHtml(){
@@ -1994,11 +2034,14 @@ function goalRes(){
 
 /* ---------- Резервная копия и перенос между версиями ---------- */
 const STANDALONE=!!window.__STANDALONE__;
-function exportText(){return JSON.stringify({app:"moy-racion",v:2,exportedAt:new Date().toISOString(),root:ROOT})}
+let bkScope="all"; // резервная копия: "all" — все аккаунты телефона, "one" — только текущий
+function exportRoot(scope){if(scope!=="one") return ROOT; return {v:2,active:ROOT.active,updatedAt:ROOT.updatedAt,accounts:{[ROOT.active]:ROOT.accounts[ROOT.active]}}}
+function exportText(scope){scope=scope||bkScope; return JSON.stringify({app:"moy-racion",v:3,schema:SCHEMA,scope:scope==="one"?"one":"all",exportedAt:new Date().toISOString(),root:exportRoot(scope)})}
 function backupCard(){
   return `<section class="card">
     <div class="note">${STANDALONE?"Копия нужна, чтобы данные не пропали при очистке Safari и чтобы перенести их на другой телефон.":"Чтобы перенести всё в версию без Claude: нажмите «Скопировать данные», откройте ту версию, вкладка «Аккаунт», вставьте и нажмите «Загрузить»."}</div>
     ${STANDALONE?`<div class="bk-st"><span>Последняя копия</span><b>${bkAgo(bkInfo().t)}</b></div>${storeSafe===false?`<div class="note">iPhone может очистить данные приложения, если долго им не пользоваться. Поэтому копия раз в неделю — обязательно.</div>`:storeSafe?`<div class="note">Данные защищены от автоматической очистки, но копия всё равно нужна: на случай смены телефона или удаления приложения.</div>`:""}
+    ${Object.keys(ROOT.accounts).length>1?`<div class="seg" data-seg="bkscope"><button data-act="bk_scope" data-v="all" aria-pressed="${bkScope!=="one"}">Все аккаунты (${Object.keys(ROOT.accounts).length})</button><button data-act="bk_scope" data-v="one" aria-pressed="${bkScope==="one"}">Только «${esc(ROOT.accounts[ROOT.active].name)}»</button></div>`:""}
     <button class="btn primary block" data-act="bk_save">${bkCanShare()?"Сохранить в «Файлы»":"Скачать файл"}</button>
     <div id="bkSaveMsg" role="status"></div>
     ${bkCanShare()?`<div class="note">Откроется меню «Поделиться»: выберите «Сохранить в Файлы» → iCloud Drive. Так копия переживёт и очистку Safari, и смену телефона.</div>`:""}
@@ -2007,19 +2050,32 @@ function backupCard(){
     <div class="field"><label for="bkIn">Вставить данные из другой версии или копии</label><textarea id="bkIn" rows="3" placeholder="Вставьте сюда скопированный текст"></textarea></div>
     <div class="grid2"><button class="btn block" data-act="bkimport">Загрузить вставленное</button><label class="btn block" for="bkFileIn">Загрузить файл</label></div>
     <input type="file" id="bkFileIn" accept=".json,application/json,text/plain" hidden>
-    <div id="bkMsg"></div></section>${(()=>{const pc=preCopy(); if(!pc) return ""; const dt=new Date(pc.t);
-    return `<section class="card"><h2>Копия до обновления</h2><div class="note">Сделана сама ${dt.getDate()} ${MONTHS[dt.getMonth()]} перед переходом на общую базу блюд. Если после обновления что-то пропало, верните данные как были в тот момент. Всё, что вы внесли после, при этом пропадёт.</div><button class="btn block" data-act="bk_pre">Вернуть данные как были</button><div id="bkPre"></div></section>`})()}`;
+    <div id="bkMsg"></div></section>${snapCard()}`;
 }
+function snapCard(){const L=snapList(); if(!L.length&&!migFail.length) return "";
+  const W={schema:"Перед обновлением данных до новой версии",import:"Перед загрузкой резервной копии",dishdb:"Перед переходом на общую базу блюд"};
+  return `<section class="card"><h2>Копии на телефоне</h2>${migFail.length?`<div class="hint warn">Не удалось обновить данные: ${esc(migFail.join("; "))}. Эти данные остались как были и работают по-старому. Сохраните резервную копию.</div>`:""}
+    <div class="note">Приложение само сохраняет данные перед обновлением и перед загрузкой копии. Если что-то пропало, верните их. Всё, что внесено после, при этом заменится.</div>
+    <div class="list">${L.map(x=>{const d=new Date(x.t); return `<div class="row frow" style="cursor:default"><span class="w"><span class="n">${W[(x.kind||"").replace(/\d+$/,"")]||"Копия"}</span><span class="h">${d.getDate()} ${MONTHS[d.getMonth()]}, ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}</span></span><button class="btn" data-act="snap_ask" data-k="${esc(x.key)}">Вернуть</button></div>`}).join("")}</div><div id="snapMsg"></div></section>`}
 function bkCheck(text){
   try{const o=JSON.parse(text), r=o&&o.root?o.root:o; if(!r||typeof r!=="object"||(!r.accounts&&!r.profile)) throw 0; return r}catch(e){return null}
 }
 function bkAsk(text){
   const r=bkCheck(text), m=document.getElementById("bkMsg");
   if(!r){m.innerHTML=`<div class="hint warn">Не похоже на данные приложения. Скопируйте текст целиком ещё раз.</div>`; return}
-  const n=r.accounts?Object.keys(r.accounts).length:1;
+  const n=r.accounts?Object.keys(r.accounts).length:1, newer=Math.max(...(r.accounts?Object.values(r.accounts).map(a=>+(a&&a.state&&a.state.schema)||0):[+r.schema||0]))>SCHEMA;
   ctx.bkData=r; try{ctx.bkPhotos=JSON.parse(text).photos||null}catch(e){ctx.bkPhotos=null}
-  m.innerHTML=`<div class="hint warn">Загрузить ${n} ${n===1?"аккаунт":"аккаунта(ов)"}? Всё, что сейчас в этой версии, заменится.</div><button class="btn danger block" data-act="bkok">Да, заменить</button>`;
+  const cur=esc(ROOT.accounts[ROOT.active].name);
+  m.innerHTML=(newer?`<div class="hint warn">Копия сделана в более новой версии приложения. Данные загрузятся, но лучше сначала обновить приложение.</div>`:"")+(n===1&&Object.keys(ROOT.accounts).length===1
+    ?(S.onboard?`<div class="hint warn">Загрузить данные из копии?</div><button class="btn danger block" data-act="bkok">Да, загрузить</button>`:`<div class="hint warn">Заменить данные на телефоне этой копией или добавить её отдельным аккаунтом? Текущие данные сохранятся в копии на телефоне.</div><button class="btn danger block" data-act="bkok">Да, заменить</button><button class="btn block" data-act="bkok_add">Добавить как новый аккаунт</button>`)
+    :n===1
+    ?`<div class="hint warn">В копии один аккаунт. Заменить им «${cur}» или добавить отдельным аккаунтом?</div><button class="btn danger block" data-act="bkok_one">Заменить «${cur}»</button><button class="btn block" data-act="bkok_add">Добавить как новый аккаунт</button>`
+    :`<div class="hint warn">Загрузить ${n} ${plural(n,["аккаунт","аккаунта","аккаунтов"])}? Всё, что сейчас на телефоне, заменится. Текущие данные сохранятся в копии на телефоне.</div><button class="btn danger block" data-act="bkok">Да, заменить</button>`);
 }
+// один аккаунт из копии (старый формат — само состояние, новый — root с одним аккаунтом)
+function bkOneAcc(r){const a=r.accounts?Object.values(r.accounts)[0]:{name:"",state:r}; return {name:a.name||"Из копии",state:a.state}}
+// фото добавленного аккаунта получают новые номера, чтобы не делить их с уже существующим
+function bkRemapPhotos(state,ph){const map={}, out={}; ((state.body||{}).entries||[]).forEach(e=>Object.keys(e.photos||{}).forEach(k=>{const old=e.photos[k], nw=map[old]||(map[old]=uid("ph")); e.photos[k]=nw; if(ph&&ph[old]) out[nw]=ph[old]})); return out}
 
 /* ---------- Нижние шторки ---------- */
 function openSheet(title,body){
@@ -3537,8 +3593,8 @@ document.addEventListener("input",e=>{
 });
 
 /* Резервная копия с фото */
-async function photosForExport(){
-  const out={}, ids=[]; Object.values(ROOT.accounts).forEach(a=>((a.state.body||{}).entries||[]).forEach(e=>Object.values(e.photos||{}).forEach(id=>ids.push(id))));
+async function photosForExport(scope){
+  const out={}, ids=[]; Object.values(exportRoot(scope||bkScope).accounts).forEach(a=>((a.state.body||{}).entries||[]).forEach(e=>Object.values(e.photos||{}).forEach(id=>ids.push(id))));
   for(const id of ids){try{const b=await PDB.get(id); if(b) out[id]=await new Promise(r=>{const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(b)})}catch(e){}}
   return out;
 }
@@ -4295,12 +4351,18 @@ document.addEventListener("click",e=>{
   if(a==="planregen"){document.getElementById("regenBox").innerHTML=`<div class="hint warn">Собрать план «${GOALS[S.planGoal]}» заново из готового меню? Ваши изменения в этом плане пропадут, планы других целей не тронутся.</div><button class="btn danger block" data-act="planregenok">Да, собрать заново</button>`; return}
   if(a==="planregenok"){buildGoalPlan(S.planGoal); commit(); return}
   if(a==="seg"){S.profile[b.dataset.k]=b.dataset.v; commit(); return}
+  if(a==="bk_scope"){bkScope=b.dataset.v==="one"?"one":"all"; bkReady=null; render(); return}
   if(a==="bkcopy"){const t=exportText(); const box=document.getElementById("bkOutBox");
     const show=()=>{box.innerHTML=`<div class="field"><label for="bkOut">Выделите и скопируйте</label><textarea id="bkOut" rows="3" readonly></textarea></div>`; const ta=document.getElementById("bkOut"); ta.value=t; ta.focus(); ta.select()};
     try{navigator.clipboard.writeText(t).then(()=>{box.innerHTML=`<div class="hint">Скопировано. Теперь вставьте в другой версии.</div>`},show)}catch(e){show()} return}
   if(a==="bkfile"){(async()=>{const m=document.getElementById("bkMsg"); m.innerHTML=`<div class="note">Собираю файл с фото…</div>`; const ph=await photosForExport(); const o=JSON.parse(exportText()); o.photos=ph; const blob=new Blob([JSON.stringify(o)],{type:"application/json"}); const u=URL.createObjectURL(blob); const l=document.createElement("a"); l.href=u; l.download="racion-"+dateKey+".json"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); m.innerHTML=`<div class="hint">Файл сохранён${Object.keys(ph).length?", фото внутри: "+Object.keys(ph).length:""}.</div>`})(); return}
   if(a==="bkimport"){bkAsk(document.getElementById("bkIn").value); return}
-  if(a==="bkok"){if(ctx.bkData){const ph=ctx.bkPhotos; useRoot(clone(ctx.bkData)); if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0)} return}
+  if(a==="bkok_one"||a==="bkok_add"){if(!ctx.bkData) return; snapSave("import",JSON.stringify(ROOT)); const one=bkOneAcc(clone(ctx.bkData)); let st=fix(one.state); try{st=migState(st)}catch(err){document.getElementById("bkMsg").innerHTML=`<div class="hint warn">Копию не удалось обновить до этой версии, ничего не изменилось.</div>`; return}
+    let ph=ctx.bkPhotos;
+    if(a==="bkok_one"){ROOT.accounts[ROOT.active].state=st; if(one.name&&one.name!=="Из копии") ROOT.accounts[ROOT.active].name=one.name}
+    else {const id="a"+Date.now().toString(36), nm=one.name+(Object.values(ROOT.accounts).some(x=>x.name===one.name)?" (из копии)":""); ph=bkRemapPhotos(st,ph); ROOT.accounts[id]={name:nm,state:st}; ROOT.active=id}
+    S=ROOT.accounts[ROOT.active].state; if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0); return}
+  if(a==="bkok"){if(ctx.bkData){const ph=ctx.bkPhotos; snapSave("import",JSON.stringify(ROOT)); useRoot(clone(ctx.bkData)); if(ph) photosImport(ph).then(()=>render()); ctx={}; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0)} return}
   if(a==="recmacro"){const m=recMacros(S.profile.goal); S.profile.pPerKg=m.p; S.profile.fPerKg=m.f; commit(); return}
   if(a==="accswitch"){if(ROOT.accounts[b.dataset.id]){ROOT.active=b.dataset.id; S=ROOT.accounts[ROOT.active].state; selDay=todayIdx; editDish=null; commit()} return}
   if(a==="accnew"){document.getElementById("accBox").innerHTML=`<div class="field"><label for="accName">Имя нового аккаунта</label><input id="accName" placeholder="например, Набор весной"></div><div class="grid2"><button class="btn primary block" data-act="accnewok" data-copy="0">С нуля</button><button class="btn block" data-act="accnewok" data-copy="1">Копия текущего</button></div><div class="note">«С нуля» — пустой рацион и короткая настройка: цель, рост, вес. Готовый шаблон можно выбрать в конце.</div>`; return}
@@ -4377,6 +4439,9 @@ function undoable(label,fn){const before=snapState(); fn(); offerUndo(before,typ
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]"); if(!b||!S) return; const a=b.dataset.act;
   if(a==="bk_pre"){const el=document.getElementById("bkPre"); if(el) el.innerHTML=`<div class="hint warn">Текущие данные заменятся копией. Отменить это нельзя.</div><button class="btn danger block" data-act="bk_preok">Да, вернуть</button>`; return}
+  if(a==="snap_ask"){const el=document.getElementById("snapMsg"); if(el) el.innerHTML=`<div class="hint warn">Вернуть данные до обновления? Текущие данные заменятся этой копией (а сами сохранятся отдельной копией на телефоне).</div><button class="btn danger block" data-act="snap_ok" data-k="${esc(b.dataset.k)}">Да, вернуть</button>`; return}
+  if(a==="snap_ok"){let o=null; try{o=JSON.parse(localStorage.getItem(b.dataset.k))}catch(err){} if(!o||!o.data) return; let r; try{r=JSON.parse(o.data)}catch(err){return}
+    snapSave("import",JSON.stringify(ROOT)); migFail=[]; useRoot(r); mode="today"; tab="today"; gPage=null; selDay=todayIdx; editDish=null; commit(); window.scrollTo(0,0); return}
   if(a==="bk_preok"){const pc=preCopy(); if(!pc) return; try{useRoot(JSON.parse(pc.data))}catch(err){return} mode="today"; tab="today"; gPage=null; commit(); window.scrollTo(0,0); return}
   if(a==="undo"){const u=undoSnap; hideUndo(); if(u&&u.acc===ROOT.active){const st=fix(JSON.parse(u.json)); ROOT.accounts[ROOT.active].state=st; S=st; closeSheet(); commit()} return}
   const lab=UNDO_ACTS[a]; if(!lab) return;
@@ -5028,7 +5093,7 @@ function saveWarn(){
 /* ==================== ПЕРВЫЙ ЗАПУСК И НОВЫЙ АККАУНТ ==================== */
 /* Новый аккаунт начинается с нуля: пустой рацион, без тренировок, профиль заполняется в коротком мастере.
    Шаблон автора (DEFAULT + defaultTrain) можно взять в конце мастера или позже: Профиль → Питание. */
-function blankState(){const d=clone(DEFAULT);
+function blankState(){const d=clone(DEFAULT); d.schema=SCHEMA;
   Object.assign(d.profile,{sex:"m",age:30,height:175,weight:75,bf:"",targetBf:"",manualKcal:0,steps:5000,trainings:3,trainMin:60,goal:"maintain",pace:0.5,bpace:0.25,pPerKg:1.8,fPerKg:0.8});
   d.products=[]; d.slots=d.slots.map(s=>({key:s.key,name:s.name,variants:[{name:s.name,items:[]}]}));
   d.schedule=[0,1,2,3,4,5,6].map(()=>({})); d.baseSchedule=clone(d.schedule); d.dishes=[]; d.noBuy=[]; d.ewDone=true; d.planGoal="maintain";
@@ -5119,9 +5184,9 @@ function bkPut(o){try{localStorage.setItem(BK_KEY,JSON.stringify(o))}catch(e){}}
 const bkMark=()=>{const o=bkInfo(); o.t=Date.now(); bkPut(o)};
 const bkAgo=t=>{if(!t) return "ещё не делали"; const d=Math.floor((Date.now()-t)/864e5); return d<1?"сегодня":d===1?"вчера":d+" "+plural(d,["день","дня","дней"])+" назад"};
 const bkHasData=()=>Object.values(ROOT.accounts).some(a=>{const s=a.state; return (s.weights||[]).length>1||((s.train||{}).sessions||[]).length||Object.keys(s.dayLog||{}).length>2||(s.dishes||[]).length});
-function bkDue(){if(!STANDALONE||!S||S.onboard||!bkHasData()) return false; const o=bkInfo(), n=Date.now(); return n>(o.s||0)&&n-(o.t||0)>7*864e5}
+function bkDue(){if(!STANDALONE||!S||S.onboard||!bkHasData()) return false; const o=bkInfo(), n=Date.now(), mg=migNote(); if(mg&&mg.t>(o.t||0)&&n>(o.s||0)) return true; return n>(o.s||0)&&n-(o.t||0)>7*864e5}
 function bkRemindHtml(){if(!bkDue()) return ""; const o=bkInfo();
-  return `<section class="card cells rmd" data-key="bkr" aria-label="Резервная копия"><div class="cell"><div class="cell-m"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${G_ICON.backup}</svg></span><span class="w"><span class="n">Копия данных</span><span class="h">${o.t?"Последняя "+bkAgo(o.t):"Ещё не делали"}</span></span></div><button class="cell-a" data-act="bk_go" aria-label="Сделать резервную копию">Сделать</button><button class="x" data-act="bk_snooze" aria-label="Напомнить через 3 дня">✕</button></div></section>`}
+  return `<section class="card cells rmd" data-key="bkr" aria-label="Резервная копия"><div class="cell"><div class="cell-m"><span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24">${G_ICON.backup}</svg></span><span class="w"><span class="n">Копия данных</span><span class="h">${(()=>{const mg=migNote(); return mg&&mg.t>(o.t||0)?"Данные обновлены до новой версии — сохраните копию":o.t?"Последняя "+bkAgo(o.t):"Ещё не делали"})()}</span></span></div><button class="cell-a" data-act="bk_go" aria-label="Сделать резервную копию">Сделать</button><button class="x" data-act="bk_snooze" aria-label="Напомнить через 3 дня">✕</button></div></section>`}
 const BK_TYPES=["application/json","text/plain"];
 let bkReady=null; // собранный файл: если iPhone не дал открыть «Поделиться» сразу, второе нажатие откроет его без ожидания
 function bkShareType(){if(!navigator.canShare) return null; for(const t of BK_TYPES){try{if(navigator.canShare({files:[new File(["{}"],"racion.json",{type:t})]})) return t}catch(e){}} return null}
@@ -5168,7 +5233,7 @@ var storeSafe=null;
 try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{storeSafe=!!p}).catch(()=>{})}catch(e){}
 applyTextSize(); window.addEventListener("pageshow",applyTextSize); document.addEventListener("visibilitychange",()=>{if(!document.hidden) applyTextSize()});
 
-useRoot(loadLocal());
+{const L0=loadLocal(), mg=migStartup(L0,loadLocal.raw); useRoot(L0); if(mg&&!migFail.length) saveLocal()}
 if(syncCycle()) saveLocal();
 render();
 handleShortcut();
