@@ -12,7 +12,7 @@
      ident(pid) — ключ запаса (по умолчанию сам pid); dayMax(pid) — разумный предел продукта на день
      stock {ключ:[{id,g,exp,in}]} — партии; needs [{pid,g,iso}] — чужие резервы (другие готовки), берутся первыми
      exclude {products:[],dishes:[]} — не возвращаются ни при каком ослаблении
-     rules {cooks 3, cookDays [iso], notBefore iso, when "evening"|"day", perCook 2, portions [1,1.5], maxT, maxTW (выходные),
+     rules {cooks 3, cookDays [iso], notBefore iso, when "evening"|"day", perCook 2, portions [1,1.5] (можно от 0.5 до 2), maxT, maxTW (выходные),
             once — всё одной готовкой в cookDays[0]: обеды и ужины только из неё, остальные приёмы следующих дней — из неё же или без плиты (до 10 минут); oncePer — сколько обедов и ужинов разных,
             cookT (одно блюдо впрок), maxCost (€ за порцию), budget "cheap"|"mid"|"any", weekEur}
      fav [id], recent [id]
@@ -71,7 +71,7 @@ function compile(inp){
   C.slots=I.slots.map(s=>({key:s.key,share:sum>0?Math.max(0,num(s.share))/sum:1/I.slots.length}));
   const mk=I.main||["lunch","dinner"]; C.main=C.slots.map(s=>s.key).filter(k=>mk.includes(k)); C.isMain=k=>C.main.includes(k);
   const R=C.R=Object.assign({cooks:3,when:"evening",perCook:2,budget:"mid"},I.rules||{});
-  C.ks=[...new Set((R.portions||[1,1.5]).map(num).filter(k=>k===1||k===1.5))].sort((a,b)=>a-b); if(!C.ks.length) C.ks=[1];
+  C.ks=[...new Set((R.portions||[1,1.5]).map(num).filter(k=>k>=0.5&&k<=2))].sort((a,b)=>a-b); if(!C.ks.length) C.ks=[1];
   const tg=typeof I.target==="function"?I.target:I.target&&num(I.target.kcal)>0?()=>I.target:iso=>(I.target||{})[iso];
   C.T=C.isos.map(iso=>{const t=tg(iso)||{}; return {kcal:num(t.kcal),p:num(t.p),f:num(t.f),c:num(t.c),fMax:num(t.fMax)||num(t.f)*1.25}});
   if(C.T.some(t=>!(t.kcal>0))) throw new Error("planner: нет нормы калорий");
@@ -197,10 +197,10 @@ function evaluator(C,L){
     L.free.forEach((c,ci)=>{const z=g.cell[ci];
       if(c.seg!=null&&z.a>=0){const b=g.seg[c.seg].b[z.a]; nb[c.seg][z.a]++; eat(c.d,D[b.d],b.k); if(c.main) main(c.d,b.d); return}
       if(z.d<0){s+=W.empty; return}
-      const x=D[z.d]; eat(c.d,x,z.k); take(c.d,x,z.k); s+=x.bonus+(z.k>1?W.big:0);
+      const x=D[z.d]; eat(c.d,x,z.k); take(c.d,x,z.k); s+=x.bonus+(z.k!==1?W.big:0);
       if(c.main){main(c.d,z.d); if(L.segs.length) s+=W.fresh} else (reps[c.si]=reps[c.si]||[]).push(z.d)});
-    g.seg.forEach((z,j)=>z.b.forEach((b,q)=>{const n=nb[j][q]; if(!n) return; const x=D[b.d]; take(L.segs[j].d,x,b.k*n); s+=x.bonus+x.t*W.time+(n===1?W.one:0)+(b.k>1?W.big*n:0)}));
-    reps.forEach((l,si)=>{let u=0; l.forEach(i=>{if(!rep[i]++) u++}); l.forEach(i=>{if(rep[i]>3) s+=W.breakRep*(rep[i]-3)/rep[i]}); l.forEach(i=>{rep[i]=0}); if(u<2&&nSlot[si]>3) s+=W.breakFew});
+    g.seg.forEach((z,j)=>z.b.forEach((b,q)=>{const n=nb[j][q]; if(!n) return; const x=D[b.d]; take(L.segs[j].d,x,b.k*n); s+=x.bonus+x.t*W.time+(n===1?W.one:0)+(b.k!==1?W.big*n:0)}));
+    reps.forEach((l,si)=>{let u=0; l.forEach(i=>{if(!rep[i]++) u++}); l.forEach(i=>{if(rep[i]>3) s+=W.breakRep*(rep[i]-3)/rep[i]}); l.forEach(i=>{rep[i]=0}); if(u<2&&nSlot[si]>(NK?2:3)) s+=W.breakFew});
     for(let d=0;d<H;d++){const t=T[d], z=C.T[d], m=tot[d], e=Math.abs(m[0]-t.kcal)/z.kcal;
       s+=e*W.k+(e>OK_K?(e-OK_K)*W.k5:0)+(e>WARN_K?(e-WARN_K)*W.k10:0);
       if(t.p>0&&m[1]<t.p){const q=(t.p-m[1])/z.p; s+=q*W.p100+(q>1-OK_P?(q-1+OK_P)*W.p95:0)}
@@ -227,7 +227,7 @@ function settle(C,L,g,j){const s=L.segs[j], B=g.seg[j].b; s.cells.forEach((c,q)=
   if(z.a>=0&&canEat(C,s,B[z.a],c)||z.a<0&&z.d>=0) return; z.a=-1;
   for(let t=0;t<B.length;t++){const a=(q+t)%B.length; if(canEat(C,s,B[a],c)){z.a=a; break}}})}
 function* search(C,L,E,seed,iters,restarts){
-  const rnd=rng(seed), pick=l=>l[Math.floor(rnd()*l.length)], kp=()=>C.ks.length>1&&rnd()<0.25?C.ks[1]:C.ks[0], per=Math.max(1,Math.min(3,Math.round(num(C.R.perCook))||2)); let best=null, n=0;
+  const rnd=rng(seed), pick=l=>l[Math.floor(rnd()*l.length)], kp=()=>C.ks.length>2?rnd()<0.35?pick(C.ks):1:C.ks.length>1&&rnd()<0.25?C.ks[1]:C.ks[0], per=Math.max(1,Math.min(3,Math.round(num(C.R.perCook))||2)); let best=null, n=0;
   const gen=()=>{const g={cell:L.free.map(c=>({d:c.pool.length?pick(c.pool):-1,k:kp(),a:-1})),seg:L.segs.map(s=>({b:s.pool.length?[...Array(Math.min(s.per||per,s.cells.length))].map(()=>({d:pick(s.pool),k:kp()})):[]}))};
     L.segs.forEach((s,j)=>{const B=g.seg[j].b; if(B.length){s.cells.forEach((c,q)=>g.cell[c.i].a=q%B.length); settle(C,L,g,j)}}); return g};
   if(!L.free.length){const g=gen(); return {g,s:E.score(g)}}

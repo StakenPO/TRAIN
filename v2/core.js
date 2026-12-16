@@ -10,7 +10,8 @@ const LAB={b:"Завтрак",l:"Обед",d:"Ужин",s:"Перекус"};
 /* ---------- Фото ---------- */
 // фото блюда; у приёма без рецепта — фото блюда базы с почти тем же составом, иначе ничего
 const essOf=items=>new Set(items.filter(([,g])=>num(g)>=25).map(([c])=>grpKey(c))); let similar={};
-C.photo=(dish,name,items)=>{const p=dish&&photoOf(dish); if(p) return p.f; const nm=String(name||"").trim().toLowerCase(); if(!nm) return null;
+C.photo=(dish,name,items)=>{const p=dish&&photoOf(dish); if(p) return p.f; if(dish&&dishById(dish)&&!String(dish).startsWith("my:")) return null; // у блюда базы нет снимка — чужой не показываем
+  const nm=String(name||"").trim().toLowerCase(); if(!nm) return null;
   const key=nm+"|"+(items||[]).map(i=>i.pid).join(","); if(key in similar) return similar[key]; const ex=ALLDB.find(d=>d.name.toLowerCase()===nm&&photoOf(d.id)); if(ex) return similar[key]=photoOf(ex.id).f;
   const a=essOf((items||[]).map(i=>[i.pid,i.g])); let best=null, bs=0; if(a.size>2) ALLDB.forEach(d=>{const ph=photoOf(d.id); if(!ph||/bake|soup|wrap/.test(catOfRec(d.id)||"")) return; const b=essOf(d.items); if(!b.size) return; let n=0; a.forEach(x=>{if(b.has(x)) n++}); const s=n/(a.size+b.size-n); if(s>bs){bs=s; best=ph.f}});
   return similar[key]=bs>=0.6?best:null};
@@ -56,7 +57,7 @@ C.autoK=(iso,slot,rec)=>{const d=C.day(iso), m=recMac(rec)[0]; if(!(m>0)) return
   const room=rest.some(x=>x.empty&&!x.off&&!x.eaten)||d.part?d.T.kcal*(sh[i]||0.25):d.T.kcal-rest.reduce((a,x)=>a+(x.mac?x.mac[0]:0),0)-d.extra.reduce((a,x)=>a+num(x.kcal),0);
   return Math.round(Math.min(1.8,Math.max(0.6,room/m))*10)/10};
 C.setDish=(iso,slot,rec,k)=>{k=num(k)||1; if(!rec||!rec.items||!rec.items.length) return {ok:false,error:"dish"}; return edit([[iso,slot]],()=>{const items=wpItems(C.scale(rec,k)); put(iso,slot,{dish:rec.id,name:rec.name,k,cost:costOf(items),items,...(wpDay(iso)?{lock:true}:{})})})};
-C.setItems=(iso,slot,items,k)=>edit([[iso,slot]],()=>{const m=dmMeal(iso,slot), L=bare(items); if(!L.length) return {ok:false,error:"dish"}; put(iso,slot,{dish:m&&m.dish||null,name:m&&m.name&&!m.off?m.name:L.length===1?ruOf(P(L[0].pid)):"Свой набор",k:num(k)||1,cost:costOf(L),items:L,...(wpDay(iso)?{lock:true}:{})})});
+C.setItems=(iso,slot,items,k)=>edit([[iso,slot]],()=>{const m=dmMeal(iso,slot), L=bare(items), had=m&&!m.off&&m.name&&m.name!==(S.slots.find(s=>s.key===slot)||{}).name; if(!L.length) return {ok:false,error:"dish"}; put(iso,slot,{dish:m&&m.dish||null,name:had&&(m.dish||(m.items||[]).length>1)?m.name:L.length===1?ruOf(P(L[0].pid)):"Свой набор",k:num(k)||1,cost:costOf(L),items:L,...(wpDay(iso)?{lock:true}:{})})});
 C.clear=(iso,slot)=>edit([[iso,slot]],()=>put(iso,slot,{dish:null,name:"Пропуск",cost:0,items:[],off:"skip"}));
 C.swap=(a,b)=>edit([a,b],()=>{const x=dmMeal(a[0],a[1]), y=dmMeal(b[0],b[1]); if(!x||!y) return {ok:false,error:"dish"}; const [ia,ib]=[a.join("|"),b.join("|")];
   if(wpDay(a[0])) wpOwn().forEach(({d})=>{if(d.got) d.got=d.got.map(z=>z===ia?ib:z===ib?ia:z)});
@@ -69,6 +70,14 @@ C.resetDay=iso=>{if(wpDay(iso)||!DM(iso)) return; const dm=DM(iso), keep=iso===i
 const replan0=window.rdReplan; window.rdReplan=function(iso,slots){const dm=DM(iso); if(!dm||!dm.man) return replan0(iso,slots);
   dm.meals.forEach((m,i)=>{if(m.ready&&!rdById(m.ready)&&!(iso===isoToday()&&S.eaten.done.includes(m.slot))) dm.meals[i]={slot:m.slot,dish:null,name:"",cost:0,items:[]}})};
 C.eatDish=(rec,k)=>{const items=wpItems(C.scale(rec,k)), m=sumItems(items).map(v=>Math.round(v*10)/10); addExtra({name:rec.name,kcal:m[0],p:m[1],f:m[2],c:m[3],items:items.map(i=>[i.pid,i.g])}); commit()};
+// вчерашние приёмы на сегодня: съеденное сегодня не меняется, контейнеры становятся обычными блюдами
+C.yMeals=()=>{const y=isoAdd(isoToday(),-1); return S.slots.map(s=>{const m=dmMeal(y,s.key)||mealOnDate(s,y)||{}; return {slot:s.key,title:s.name,dish:m.dish||m.recipe||null,name:m.name||"",k:num(m.k)||1,items:m.off?[]:bare(m.items||[])}})};
+C.repeat=eat=>{const t=isoToday(), L=C.yMeals().filter(m=>m.items.length&&C.can(t,m.slot)); if(!L.length) return {ok:false,error:"dish"};
+  const x=edit(L.map(m=>[t,m.slot]),()=>L.forEach(m=>put(t,m.slot,{dish:m.dish,name:m.name,k:m.k,cost:costOf(m.items),items:clone(m.items),...(wpDay(t)?{lock:true}:{})}))); if(x.ok&&eat){L.forEach(m=>eatKey(m.slot)); commit()} return x};
+/* ---------- Поиск ---------- */
+// слово без окончания: «курицей» находит «курица», «рисом» — «рис»; предлоги не считаются
+C.words=q=>edKey(q).split(" ").filter(w=>w.length>1&&!/^(из|на|по|со|во|от|до|для|без|под|над)$/.test(w)).map(w=>{const s=w.replace(/(иями|ями|ами|ого|его|ому|ему|ыми|ими|ией|ей|ой|ом|ем|ам|ям|ах|ях|ую|юю|ая|яя|ое|ее|ые|ие|ый|ий|ов|ев|а|я|о|е|у|ю|ы|и|ь|й)$/,""); return s.length>=3?s:w});
+C.hit=(text,W)=>{const t=edKey(text); return W.every(w=>t.includes(w))};
 C.hasSlot=k=>S.slots.some(s=>s.key===k);
 C.addLate=()=>{if(C.hasSlot("late")) return; S.slots.push({key:"late",name:"Перед сном",variants:[{name:"Перед сном",items:[]}]}); commit()};
 
@@ -79,6 +88,7 @@ const MP=window.MEALPREP, SIMPLE=new Set(("z1 z5 z6 z10 z14 b_oats b_omelet b_tv
   "o4 o7 o11 o26 pm17 l_pasta l_buck l_fish l_turkey lb_spaghetti_tuna_peas gl_chicken gd_chicken gd_salmon gd_turkey d_fish d_turkey d_bowl d_omelet mp_tuna_rice").split(" "));
 MP.PRODUCTS.forEach(([id,name,cat,kcal,p,f,c])=>{if(!CATALOG.some(x=>x.id===id)) CATALOG.push({id,name,cat,kcal,p,f,c,goals:[],why:""})});
 MP.DISHES.forEach(d=>{if(!ALLDB.some(x=>x.id===d.id)) ALLDB.push({id:d.id,m:d.m,name:d.name,t:d.t,bulk:0,items:d.items,tip:d.note,prep:null,lib:true,cat:d.cat,extra:[],steps:d.steps,photo:null,mp:{src:d.src,mac:d.mac,extra:d.extra,n:d.n}})});
+(d=>{if(d) d.name="Омлет со скиром"})(ALLDB.find(d=>d.id==="d_omelet")); // «Омлет на ужин» попадал и в обед
 ALLDB.push({id:"mp_tuna_rice",m:"l",name:"Рис с тунцом и кукурузой",t:20,bulk:0,items:[["rice",90],["tuna",150],["c_corn",60],["c_cucumber",100],["oil",5]],tip:"",prep:null,lib:true,cat:"fish",extra:[],steps:["Отварите рис.","Слейте жидкость с тунца и разомните его вилкой.","Нарежьте огурцы и помидоры.","Смешайте всё с кукурузой и маслом, посолите и поперчите."],photo:null});
 const MPID=new Set(MP.DISHES.map(d=>d.id));
 C.mp=d=>d&&!d.own&&d.mp||null; C.mpName=MP.name; C.mpAuthor=MP.author;
@@ -125,6 +135,7 @@ C.recs=()=>uniq(ownRecs().concat(ALLDB)).filter(d=>!C.hidden(d));
 C.pool=src=>src&&src.length?uniq(ownRecs().concat(ALLDB)).filter(d=>C.inSrc(d,src)):C.recs();
 const lbBuild0=window.lbBuild, recipesFor0=window.recipesFor;
 // скрытое избранное видно в «Избранном»; mp и base — подборки, для списка это такие же разделы
+window.lbList0=window.lbList; window.lbList=function(){const q=dbQ, W=C.words(q); dbQ=""; try{const L=lbList0(); return W.length?L.filter(x=>C.hit(x.text||dbSig(x.d.name,x.d.items),W)):L} finally{dbQ=q}};
 window.lbBuild=function(){lbBuild0(); const k=LB.cat; lbRows=lbRows.filter(x=>!C.hidden(x.d)||LB.fav&&x.fav); if(k==="mp"||k==="base") lbRows=lbRows.filter(x=>C.inSrc(x.d,[k])).map(x=>Object.assign({},x,{rec:Object.assign({},x.rec,{cat:k})}))};
 window.recipesFor=key=>recipesFor0(key).filter(d=>!C.hidden(d));
 C.keepOf=d=>prepKeep({dish:d.id,name:d.name,items:d.items.map(([c,g])=>[c,null,g])}).days;
@@ -139,6 +150,11 @@ const input0=window.wpInput; window.wpInput=function(o){const I=input0(o), R=I.r
   I.fits=(d,key)=>{const x=ok.get(d.id); return !!x&&(src.length&&(R.srcAll||mainK.has(key))?x[1]:x[0])&&f0(d,key)};
   I.kind=C.typeOf;
   if(R.once) I.dishes=I.dishes.map(d=>C.noAhead(d)?Object.assign({},d,{keep:0}):C.canFreeze(dishById(d.id))?Object.assign({},d,{keep:Math.max(d.keep,14)}):d);
+  // небольшой норме — порции поменьше, большой — побольше: иначе целыми порциями в неё не попасть
+  if(!(o&&o.rules&&o.rules.portions)){const kc=dayTarget(todayIdx).kcal; if(kc<1700) I.rules.portions=[0.75,1,1.5]; else if(kc>3000) I.rules.portions=[1,1.5,2]}
+  // rules.next — рацион с завтрашнего дня: сегодняшние приёмы остаются как есть, но готовить можно уже сегодня
+  if(R.next&&!(o&&o.repair)){const t=I.today, f=I.fixed[t]=I.fixed[t]||{}, ban=new Set(Object.keys(f)); I.slots.forEach(s=>{if(ban.has(s.key)) return; f[s.key]={kind:"skip"}; const m=dmMeal(t,s.key); if(!m||m.off) return;
+    if(m.ready){const b=I.supply.find(x=>x.id==="rd|"+m.ready); if(b) b.n-=1} else if(!(m.bind&&m.bind.ses)) (m.items||[]).forEach(i=>I.needs.push({pid:i.pid,g:num(i.g),iso:t}))})}
   if(pk.length){const on=new Set(pk), f=I.fits, main=new Set(I.main); I.fits=(d,key)=>main.has(key)?on.has(d.id):f(d,key)}
   return I};
 /* ---------- Готовка за один раз ---------- */
@@ -148,14 +164,19 @@ const input0=window.wpInput; window.wpInput=function(o){const I=input0(o), R=I.r
 C.noAhead=d=>/тост|бутерброд|хлебц|омлет|яичниц|варёные яйца|яйца и|коктейль|салат/i.test(d.name);
 C.canFreeze=d=>!!d&&!/не заморажив/i.test(d.tip||"")&&!/салат|бутерброд|тост|хлебц|яйца/i.test(d.name)&&!d.items.some(([c])=>/^(c_lettuce|c_cucumber|c_avocado)$/.test(BASE(c)));
 const fridge=d=>prepKeep({dish:d.dish,name:d.name,items:d.items}).days, write0=window.wpWrite;
-window.wpWrite=function(p){write0(p); if(!p.rules||!p.rules.once) return; const id=WP().id;
+// итог варианта — только по дням, на которые он составлен: на 3 дня не считаем пустыми остальные
+const verdict0=WEEK.verdict; WEEK.verdict=function(V,f){const D=wdOn(), p=D&&D.p; if(!p||p.scope) return verdict0(V,f); const on=new Set(p.days.map(d=>d.iso).filter(i=>!p.only||p.only.includes(i))); return verdict0(Object.assign({},V,{days:V.days.filter(d=>on.has(d.iso))}),f)};
+const seal0=window.wpSeal; window.wpSeal=function(w,p){const x=seal0(w,p); if(x.rules&&x.rules.next&&!x.scope) x.only=x.days.map(d=>d.iso).slice(1); return x};
+// можно ли собирать с завтрашнего дня: сегодняшние приёмы не должны ждать готовки действующего плана
+C.canNext=()=>{const t=isoToday(); return !wpDay(t)||!DM(t).meals.some(m=>C.can(t,m.slot)&&m.bind&&m.bind.ses&&!(sesDish(sesById(m.bind.ses),m.bind.key)||{done:1}).done)};
+window.wpWrite=function(p){const W0=WP(), t=isoToday(), was=W0&&wpDay(t); write0(p); if(p.rules&&p.rules.next&&!p.scope&&was) DM(t).plan=WP().id; if(!p.rules||!p.rules.once) return; const id=WP().id;
   PRP().ses.forEach(s=>{if(s.plan!==id) return; s.dishes.forEach(d=>{if(d.plan!==id||d.done||!(d.got||[]).length) return; const last=d.got.map(x=>x.split("|")[0]).sort().pop(), need=daysBetween(s.date,last), fr=fridge(d); if(need>fr){d.keep=need; d.fr=fr}}); s.once=true})};
 // порции блюда по приёмам: [{iso,slot,fz}]
 C.portions=(s,d)=>{const from=s.date>isoToday()?s.date:isoToday(), fr=num(d.fr)||0; return (d.got||[]).map(x=>{const [iso,slot]=x.split("|"); return {iso,slot,fz:fr>0&&daysBetween(from,iso)>fr}}).sort((a,b)=>a.iso<b.iso?-1:a.iso>b.iso?1:S.slots.findIndex(q=>q.key===a.slot)-S.slots.findIndex(q=>q.key===b.slot))};
 // отметить приготовленным: продукты по рецепту, чего не было дома — «извне»
 function cooked(s,d){const n=num(d.n), op=uid("c"), rid=uid("rd"), src=[], P0=C.portions(s,d), fz=[...new Set(P0.filter(x=>x.fz).map(x=>x.iso))], keep=prepKeep(d).days;
   (d.items||[]).forEach(x=>{const use=Math.round(num(x[2])*n*10)/10; if(!(use>0)) return; const pid=prepPid(x)||ensureProd(x[0]), z=PREP.split(use,null,stG(pid)); let t=0; if(z.stock>0) t=stTakeP(pid,z.stock,"Приготовил: "+d.name,{op,rd:rid,ses:s.id,use,ext:z.ext}).t; src.push([pid,use,t,Math.round((use-t)*10)/10])});
-  const pr=PREP.portion(src.map(([pid,use])=>({pid,use})),n), bx=rdAdd(d.name,d.dish,n,pr.items); Object.assign(bx,{id:rid,op,n0:n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(fz.length) bx.fz=fz;
+  const pr=PREP.portion(src.map(([pid,use])=>({pid,use})),n), bx=rdAdd(d.name,d.dish,n,pr.items); if(num(d.w)>0) bx.w=num(d.w); Object.assign(bx,{id:rid,op,n0:n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(fz.length) bx.fz=fz;
   d.done={op,rd:rid,at:isoToday(),n}; const rec=dishById(d.dish); if(rec) rpPut(rec,{i:[],s:[]})}
 C.cookAll=sid=>{const s=sesById(sid); if(!s) return {ok:false}; const before=JSON.stringify(S); try{const L=s.dishes.filter(d=>!d.done&&num(d.n)>0); L.forEach(d=>cooked(s,d)); commit(); return {ok:true,n:L.reduce((a,d)=>a+num(d.n),0)}}catch(e){console.error(e); wpBack(before); return {ok:false,error:"write"}}};
 // что достать из морозилки сегодня вечером на завтра
@@ -177,7 +198,7 @@ C.stepInfo=(text,n)=>{const t=text.toLowerCase(), M=[...t.matchAll(/(\d+)(?:\s*[
 C.timeline=list=>{ // list: [{id,name,n,steps,t}]
   const D=list.map((d,k)=>{const st=(d.steps.length?d.steps:["Приготовить «"+d.name+"»"]).map((text,i)=>Object.assign({dish:k,id:d.id,i,text},d.steps.length?C.stepInfo(text,d.n):{kind:"work",min:d.t||20})); return {st,at:0,ready:0,soft:[],left:0}});
   const rest=[], out=[], ovens=[]; let t=0, guard=0;
-  D.forEach(d=>{d.st=d.st.filter(s=>s.kind!=="rest"||(rest.push(s),false)); d.st.forEach((s,i)=>{s.last=i===d.st.length-1})}); const tail=d=>d.st.slice(d.at).reduce((a,s)=>a+s.min,0);
+  D.forEach(d=>{let cold=false; d.st=d.st.filter(s=>{if(s.kind==="rest") cold=true; if(cold) rest.push(s); return !cold}); d.st.forEach((s,i)=>{s.last=i===d.st.length-1})}); const tail=d=>d.st.slice(d.at).reduce((a,s)=>a+s.min,0);
   while(D.some(d=>d.at<d.st.length)&&guard++<2000){
     const can=D.filter(d=>d.at<d.st.length).map(d=>{const s=d.st[d.at]; let from=d.ready; if(d.soft.length&&(s.last||/рис|паст|спагетти|лапш|гречк|смеш|соедин|вмеш|разлож|добав|яйц/i.test(s.text))) from=Math.max(from,...d.soft);
       if(s.oven) ovens.forEach(o=>{if(o.end>from&&o.deg!==1&&s.oven!==1&&Math.abs(o.deg-s.oven)>15) from=Math.max(from,o.end)}); return {d,s,from}});
@@ -186,7 +207,31 @@ C.timeline=list=>{ // list: [{id,name,n,steps,t}]
     if(s.kind==="work"){t=s.end; d.ready=t} else {if(s.oven) ovens.push({deg:s.oven,end:s.end}); t+=3; if(s.kind==="soft"){d.soft.push(s.end); d.ready=t} else d.ready=s.end}}
   return {steps:out,rest,total:out.reduce((a,s)=>Math.max(a,s.end),0),hands:out.reduce((a,s)=>a+(s.kind==="work"?s.min:3),0)}};
 // одно блюдо с порциями разного размера готовится вместе: groups — блюда, of — номер группы по ключу
-C.sesLine=s=>{const G=[], of={}; s.dishes.filter(d=>!d.done&&num(d.n)>0).forEach(d=>{let k=d.dish?G.findIndex(g=>g.id===d.dish):-1; if(k<0){k=G.length; G.push({id:d.dish,name:d.name,n:0,steps:C.steps(d),t:C.timeOf(d)})} G[k].n+=num(d.n); of[d.key]=k}); return Object.assign(C.timeline(G),{groups:G,of})};
+// вес сырых продуктов одной порции: по нему готовое блюдо делится между обычной и увеличенной порцией
+C.raw=d=>(d.items||[]).reduce((a,z)=>a+num(z[2]),0);
+// готовое блюдо взвесили целиком: сколько граммов класть в каждый контейнер, чтобы КБЖУ сошлись
+C.setWeight=(s,g,w)=>{const W=num(w); g.L.forEach(d=>{if(W>=20&&W<=60000&&g.mass>0) d.w=Math.round(W*C.raw(d)/g.mass); else delete d.w}); ROOT.updatedAt=Date.now(); saveLocal()};
+C.sesLine=s=>{const G=[], of={}; s.dishes.filter(d=>!d.done&&num(d.n)>0).forEach(d=>{let k=d.dish?G.findIndex(g=>g.id===d.dish):-1; if(k<0){k=G.length; G.push({id:d.dish,name:d.name,n:0,steps:C.steps(d),t:C.timeOf(d),L:[],mass:0})} const g=G[k]; g.n+=num(d.n); g.L.push(d); g.mass+=C.raw(d)*num(d.n); of[d.key]=k});
+  G.forEach(g=>{const by=new Map(); g.L.forEach(d=>(d.items||[]).forEach(z=>{const p=P(prepPid(z))||srcOf(z[0]); if(!p) return; const x=by.get(p.id)||{p,g:0}; x.g+=num(z[2])*num(d.n); by.set(p.id,x)})); g.items=[...by.values()]; const X=C.stepAmt(g.steps,g.items), Y=C.spices(dishById(g.id),g.n,g.steps); g.at=X.at; g.rest=X.rest; g.sp=Y.at; g.spRest=Y.rest}); return Object.assign(C.timeline(G),{groups:G,of})};
+/* Сколько чего брать в каждом шаге. В рецептах шаги без граммов: продукт показывается там, где назван впервые.
+   Сначала прямое название, потом общее слово («овощи», «соус», «сыр»). Не названное ни в одном шаге идёт отдельным списком */
+// [продукт, слово в шаге, что вычеркнуть из шага перед поиском, запасное слово]. Буква «ё» заранее заменена на «е»
+const SAY=[[/яичн\S* бел/,/белк|белок|скрэмбл/,null,/яйц|яиц/],[/яйц/,/яйц|яичн|яиц|желтк|скрэмбл|омлет/],[/огурцы и помидоры/,/огур|помидор|овощ/],[/овощн/,/овощ/],[/ветчин/,/ветчин/],[/бекон/,/бекон/],[/фарш/,/фарш|говядин|индейк|мяс/],[/курин|куриц/,/куриц|курин|филе|грудк|бедр/,/приправ\S* для куриц\S*/g],[/индейк/,/индейк|филе/],[/говядин|стейк/,/говядин|стейк|мяс/],[/креветк/,/креветк|морепродукт/],[/кальмар|морской/,/кальмар|морепродукт|коктейл/],[/лосос|семг|треск|минтай|скумбри/,/рыб|лосос|семг|треск|минтай|скумбри|филе/],[/тунец/,/тун[е]?ц/],
+  [/томатн\S* паст/,/томатн\S* паст/],[/томатн\S* соус|пассат/,/томатн\S* соус|пассат|соус/],[/лечо/,/лечо/],[/вялен|томаты в масле/,/вялен/],[/консервированные куб/,/томаты|помидор|томатн/],[/помидор|черри/,/помидор|черри/,/вялен\S* помидор\S*/g],[/макарон|пенне|паста (из|прот)|спагетти|лапша/,/паст[ауыеои]|пенне|спагетти|макарон|лапш/,/(томатн|арахисов)\S* паст\S*|паст\S* (чунджан|из)\S*/g],[/(^|\s)рис(\s|$)/,/(^|[^а-я])рис(а|у|ом|е)?(?![а-я])/],
+  [/картоф|картош/,/картоф|картош/],[/батат/,/батат/],[/лаваш|тортил/,/лаваш|тортил|лепешк|сверн|заверн/],[/хлебц/,/хлебц/],[/хлеб|тост/,/хлеб|тост|ломтик/,/хлебц\S*/g],[/творожный сыр/,/творожн\S* (\S+ \S+ )?сыр|оба сыра|сыры/],[/творог|кварк/,/творог|кварк/],[/скир/,/скир/],[/йогурт/,/йогурт/],[/плавлен/,/плавлен|оба сыра|сыры/],[/моцарел/,/моцарел/],[/пармезан/,/пармезан/],[/фета/,/фет[ауыео]/],[/чеддер/,/чеддер/],[/сыр/,/(^|[^а-я])сыр(?!ник)|легк(ого|ий|им)/,/(плавлен|творожн)\S* сыр\S*/g],[/сливк/,/сливк/],[/сметан/,/сметан/],[/кокос\S* молок/,/кокос/],[/молоко/,/молок/],
+  [/соев/,/соев|соусы/],[/устричн/,/устричн|соусы/],[/шрирач/,/шрирач/],[/bbq|барбекю/,/bbq|барбекю/],[/чунджан/,/чунджан/],[/майонез/,/майонез/],[/кетчуп/,/кетчуп/],[/горчиц/,/горчиц/],[/мед(\s|$)/,/(^|[^а-я])мед(?!л)/],[/кунжутн/,/кунжутн/],[/арахис\S* паст/,/арахис/],[/масло слив|сливочное/,/сливочн\S* масл/],[/масло/,/масл/,null,/жар|запек|запеч/],[/халапень/,/халапень/,/рассол\S* от халапень\S*/g],[/фасоль/,/фасол/],[/кукуруз/,/кукуруз/],[/горош/,/горош/],[/брокк/,/брокк/],[/перец/,/(^|[^а-я])пер(ец|ц)/,/(черн|остр|молот)\S* пер(ец|ц)\S*|солью и перцем|перц\S* по вкусу/g],
+  [/лук/,/(^|[^а-я])лук(а|ом|у)?(?![а-я])/,/(зелен|сушен)\S* лук\S*/g],[/огур/,/огур/,/(маринован|рублен)\S* огур\S*/g],[/морков/,/морков/],[/кабач|цук/,/кабач|цук/],[/шпинат/,/шпинат/],[/салат|айсберг|ромэн/,/салат|зелен/],[/капуст/,/капуст/],[/гриб|шампин/,/гриб|шампин/],[/авокадо/,/авокадо/],[/банан/,/банан/],[/ягод|клубник|черник|малин/,/ягод|клубник|черник|малин/],[/яблок/,/яблок/],[/хлопь|овсян/,/хлопь|овсян|геркулес/],[/крахмал/,/крахмал/],[/пудинг/,/пудинг/],[/протеин/,/протеин/],[/какао/,/какао/],[/орех|миндал/,/орех|миндал/],[/гранол/,/гранол/],[/гречк/,/гречк/],[/мука/,/(^|[^а-я])мук[ауио]/]];
+const WIDE=[[/^veg$/,/овощ|зелен/],[/^meat$|^fish$/,/мяс|филе|рыб/],[/^dairy$/,/(^|[^а-я])сыр(?!ник)|соус|заправк/],[/^grain$/,/гарнир|крупу/],[/./,/соус|заправк|маринад|остальн|(^|[^а-я])все (вместе|в )|ингредиент/]], low=t=>t.toLowerCase().replace(/ё/g,"е");
+C.stepAmt=(steps,items)=>{const T=steps.map(low), out=steps.map(()=>[]), rest=[], at=(re,cut)=>T.findIndex(t=>re.test(cut?t.replace(cut," "):t));
+  items.forEach(it=>{const n=low(ruOf(it.p)), q=SAY.find(([a])=>a.test(n)), w=low(C.words(ruOf(it.p))[0]||""), dep=C.dept(it.p);
+    let k=q?at(q[1],q[2]):w.length>3?T.findIndex(t=>t.includes(w)):-1; if(k<0&&q&&q[3]) k=at(q[3]); if(k<0) for(const [,re] of WIDE.filter(([a])=>a.test(dep))){k=at(re); if(k>=0) break}
+    (k<0?rest:out[k]).push(it)}); return {at:out,rest}};
+/* Приправы и жидкости без КБЖУ указаны на партию автора. С точным количеством пересчитываются на ваши порции, остальные — словами.
+   at — по шагам, rest — что в шагах не названо */
+C.spices=(d,n,steps)=>{const m=C.mp(d), txt=m&&m.extra?m.extra:d&&Array.isArray(d.extra)?d.extra.join(", "):"", q=m&&num(m.n)>0?n/num(m.n):0, out=(steps||[]).map(()=>[]), rest=[]; if(!txt) return {at:out,rest,all:[]};
+  const T=(steps||[]).map(low), L=txt.split(/[,;](?![^(]*\))\s*(?!\d)/).map(t=>t.trim()).filter(Boolean).map(t=>{let hit=false; const v=t.replace(/(\d+(?:,\d+)?)\s*(мл|л|г)(?![а-яё])/,(_,a,u)=>{hit=true; let g=num(a)*q*(u==="л"?1000:1); g=g>=100?Math.round(g/10)*10:g>=20?Math.round(g/5)*5:Math.max(1,Math.round(g)); return g+" "+(u==="л"?"мл":u)});
+      return {t:q&&hit?v:/\d|половин|ложк|щепот/.test(t)&&q&&Math.abs(q-1)>0.05?t+" (на "+m.n+" "+plural(m.n,["порцию","порции","порций"])+")":t,n:hit,key:low(t).replace(/^(\d+ \S+|половина|цедра половины|сок половины|2 |сок|щепот\S*|ложка) /,"").split(/\s+/)[0].slice(0,5)}});
+  L.forEach(x=>{const dry=/сушен|паприк|орегано|травы|базилик|чили|зира|кориандр|куркума|перец|соль|приправ|специ|порошок|лаврович|мускат/.test(low(x.t)); let k=x.key.length>2?T.findIndex(t=>t.includes(x.key.slice(0,x.key.length>4?5:x.key.length))):-1; if(k<0&&dry) k=T.findIndex(t=>/специ|приправ|обваля|посол|остром|черн\S* пер/.test(t)); (k<0?rest:out[k]).push(x.t)}); return {at:out,rest,all:L.map(x=>x.t)}};
 C.planBusy=()=>!!(wvD&&wvD.busy);
 
 /* ---------- Покупки ---------- */
@@ -212,8 +257,8 @@ const shopOf=(keys,ah,sh,buy,done,home)=>{
   Object.keys(keys).forEach(id=>{const p=P(id); if(!p) return; const need=num(ah[id])+stMin(id); if(!(need>0.5)) return; const have=C.fresh(id), left=need-have, x={id,p,need,have,left,dept:C.dept(p)};
     if(left>need*0.02){x.bp=buyPlan(p,left); buy.push(x)} else if(sh.bought[id]) done.push(x); else home.push(x)});
   sh.extra.forEach(e=>{const p=P(e.pid); if(p) (e.bought?done:buy).push({id:e.pid,x:e.id,p,need:num(e.g),left:num(e.g),dept:C.dept(p),bp:buyPlan(p,num(e.g)),src:e.src||"добавлено вами"})});
-  const eur=buy.reduce((a,x)=>a+(x.bp?priceOf(x.id)*x.bp.g/1000:0),0), by=(a,b)=>ruOf(a.p).localeCompare(ruOf(b.p),"ru");
-  return {buy:DEPT.map(([k,t])=>({k,t,L:buy.filter(x=>x.dept===k).sort(by)})).filter(d=>d.L.length),n:buy.length,done:done.sort(by),home:home.sort(by),eur}};
+  const np=buy.filter(x=>!(x.bp&&priceOf(x.id)>0)).length, eur=buy.reduce((a,x)=>a+(x.bp?priceOf(x.id)*x.bp.g/1000:0),0), by=(a,b)=>ruOf(a.p).localeCompare(ruOf(b.p),"ru");
+  return {buy:DEPT.map(([k,t])=>({k,t,L:buy.filter(x=>x.dept===k).sort(by)})).filter(d=>d.L.length),n:buy.length,done:done.sort(by),home:home.sort(by),eur,np}};
 C.buy=id=>{const p=P(id), sh=SH(), need=num(needAhead(C.shopDays())[id])+stMin(id), left=need-C.fresh(id); if(!p||!(left>0)) return; const g=buyPlan(p,left).g; shLot(id,stPut(id,g,"Покупка")); sh.bought[id]=g; commit()};
 C.unbuy=id=>{const sh=SH(), g=num(sh.bought[id]); if(g>0) stUnbuy(id,g,(sh.lot||{})[id],"Отмена покупки"); delete sh.bought[id]; if(sh.lot) delete sh.lot[id]; commit()};
 C.buyX=xid=>{const x=SH().extra.find(y=>y.id===xid); if(!x) return; const g=(buyPlan(P(x.pid),num(x.g))||{g:num(x.g)}).g;
@@ -222,15 +267,17 @@ C.buyAll=()=>{C.shop().buy.flatMap(d=>d.L).forEach(x=>{if(x.x) C.buyX(x.x); else
 C.shopAdd=(pid,g)=>{const id=P(pid)?pid:ensureProd(pid); shxPush(id,g,""); commit()};
 
 /* ---------- Готовка ---------- */
-C.sessions=()=>PRP().ses.filter(s=>(s.dishes||[]).some(d=>!d.done)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(s=>({s,open:s.dishes.filter(d=>!d.done),n:s.dishes.filter(d=>!d.done).reduce((a,d)=>a+num(d.n),0),short:sesShort(s).filter(x=>x[3]>0.5)}));
+// чего не хватает готовке: откладываем только то, что уйдёт до неё и в тот же день. Продукты на более поздние дни можно докупить потом
+const sesLack=s=>{const all=needRange(0,Math.max(0,daysBetween(isoToday(),s.date))+1); return Object.entries(sesNeed(s)).map(([id,g])=>{const av=Math.max(0,stG(id)-Math.max(0,num(all[id])-g)); return [id,g,av,Math.max(0,Math.round((g-av)*10)/10)]}).filter(x=>x[3]>Math.max(0.5,x[1]*0.02))};
+C.sessions=()=>PRP().ses.filter(s=>(s.dishes||[]).some(d=>!d.done)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(s=>({s,open:s.dishes.filter(d=>!d.done),n:s.dishes.filter(d=>!d.done).reduce((a,d)=>a+num(d.n),0),short:sesLack(s)}));
 C.boxes=()=>RD().filter(b=>b.n>0.01).sort((a,b)=>a.exp<b.exp?-1:1);
 C.steps=d=>{const rec=dishById(d.dish||d.id); return rec?rpStepsOf(rec):[]};
 C.timeOf=d=>{const rec=dishById(d.dish); return rec?num(rec.t):0};
 
 /* ---------- Прогресс ---------- */
-C.stats=n=>{const days=periodDays(n), L=days.map(iso=>({iso,l:(S.dayLog||{})[iso]||null})), has=L.filter(x=>x.l), avg=k=>has.length?has.reduce((a,x)=>a+num(x.l[k]),0)/has.length:0;
+C.stats=n=>{const days=periodDays(n), L=days.map(iso=>({iso,l:(S.dayLog||{})[iso]||null})), open=L.some(x=>x.iso===isoToday()&&x.l)&&C.day(isoToday()).meals.some(m=>!m.empty&&!m.eaten), has=L.filter(x=>x.l&&!(open&&x.iso===isoToday())), avg=k=>has.length?has.reduce((a,x)=>a+num(x.l[k]),0)/has.length:0;
   const ser=trendSeries(weightsAsc()), from=pDate(days[0]).getTime(), w=ser.filter(p=>p.t>=from), ss=((S.train||{}).sessions||[]).filter(s=>s.start>=from);
-  return {days:L,n:has.length,avg:{k:avg("k"),p:avg("p"),f:avg("f"),c:avg("c"),tk:avg("tk")},ok:has.filter(x=>x.l.tk>0&&Math.abs(x.l.k/x.l.tk-1)<=0.05).length,w,dw:w.length>1?w[w.length-1].tr-w[0].tr:null,rate:weeklyRate(ser),cur:ser.length?ser[ser.length-1]:null,train:ss.length}};
+  return {days:L,open,n:has.length,avg:{k:avg("k"),p:avg("p"),f:avg("f"),c:avg("c"),tk:avg("tk")},ok:has.filter(x=>x.l.tk>0&&Math.abs(x.l.k/x.l.tk-1)<=0.05).length,w,dw:w.length>1?w[w.length-1].tr-w[0].tr:null,rate:weeklyRate(ser),cur:ser.length?ser[ser.length-1]:null,train:ss.length}};
 // цель по весу известна, только если заданы процент жира и целевой процент
 C.goalW=()=>{const p=S.profile, w=num(p.weight), bf=num(p.bf), t=num(p.targetBf); return p.goal==="cut"&&w>0&&bf>3&&t>3&&bf>t?Math.round(w*(1-bf/100)/(1-t/100)*10)/10:null};
 C.LAB=LAB; window.CORE=C;

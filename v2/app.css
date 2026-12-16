@@ -485,3 +485,20 @@ body.kb .fix{position:static;padding-inline:0}
 .bxs h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 .3rem;font-size:1rem}
 .bxs>div{display:flex;align-items:center;gap:.3rem;min-height:3rem;padding:.55rem 0}.bxs .tx{flex:1;min-width:0}.bxs>div+div{border-top:1px solid var(--line)}
 .bxs em{flex:none;padding:.2rem .6rem;border-radius:1rem;background:var(--raise);font-style:normal;font-size:.78rem}.bxs em.fz{background:#d9e6ea;color:#28545f}
+
+/* Уведомление от прошлого действия не закрывает новое окно */
+body:has(#sheet:not([hidden])) .toast.und{visibility:hidden}
+.pks>div.pk .bt{width:auto;margin:0;min-height:2.4rem;padding:.4rem .9rem}
+@media (max-width:359px){#app .dc em{padding-top:1.1rem}}
+@media (max-width:359px){.hro .hi h1{font-size:1.35rem;overflow-wrap:anywhere}.hro .hi{max-width:56%}}
+
+/* Сколько чего брать в шаге, вес готового блюда */
+.amts{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0 .35rem}
+.amts>span{padding:.3rem .65rem;border-radius:.7rem;background:var(--accent-soft);color:var(--deep);font-size:.85rem;line-height:1.3;font-weight:500}
+.amts>span b,.tl .amts b{display:inline;font-weight:700;line-height:inherit}
+.amts>span.sp{background:var(--raise);color:var(--muted)}
+.wgh>div{padding:.8rem 0}.wgh>div+div{border-top:1px solid var(--line)}
+.wgh label{display:flex;align-items:center;gap:.3rem}.wgh label b{font-weight:600;line-height:1.3}
+.wgh>div>div{display:flex;align-items:center;gap:.6rem;margin:.5rem 0 .35rem}
+#app .wgh input{width:7rem;min-height:2.9rem;padding:.4rem .9rem;border:0;border-radius:var(--r-md);background:var(--raise);font:inherit;font-size:1.05rem;font-weight:600}
+.wgh i{font-style:normal;color:var(--muted);font-size:.9rem}.wgh p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.45}.wgh p b{color:var(--deep);font-size:1.05rem}
