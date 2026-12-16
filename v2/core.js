@@ -13,20 +13,22 @@ const essOf=items=>new Set(items.filter(([,g])=>num(g)>=25).map(([c])=>grpKey(c)
 C.photo=(dish,name,items)=>{const p=dish&&photoOf(dish); if(p) return p.f; if(dish&&dishById(dish)&&!String(dish).startsWith("my:")) return null; // у блюда базы нет снимка — чужой не показываем
   const nm=String(name||"").trim().toLowerCase(); if(!nm) return null;
   const key=nm+"|"+(items||[]).map(i=>i.pid).join(","); if(key in similar) return similar[key]; const ex=ALLDB.find(d=>d.name.toLowerCase()===nm&&photoOf(d.id)); if(ex) return similar[key]=photoOf(ex.id).f;
+  const plain=photoOf("n:"+(items||[]).filter(i=>num(i.g)>=25).map(i=>i.pid).join(",")); if(plain) return similar[key]=plain.f; // простой приём без рецепта: снимок сделан ровно под этот набор продуктов
   const a=essOf((items||[]).map(i=>[i.pid,i.g])); let best=null, bs=0; if(a.size>2) ALLDB.forEach(d=>{const ph=photoOf(d.id); if(!ph||/bake|soup|wrap/.test(catOfRec(d.id)||"")) return; const b=essOf(d.items); if(!b.size) return; let n=0; a.forEach(x=>{if(b.has(x)) n++}); const s=n/(a.size+b.size-n); if(s>bs){bs=s; best=ph.f}});
   return similar[key]=bs>=0.6?best:null};
 
 /* ---------- Чтение дня ---------- */
-let wkMemo=null; C.reset=()=>{wkMemo=null};
+let wkMemo=null; C.reset=()=>{wkMemo=null; fillBlank()};
 const week=()=>{if(!wkMemo) try{wkMemo=wpWeek()}catch(e){console.warn(e); wkMemo={days:[],status:{level:"none"},short:{products:[],portions:[]}}} return wkMemo};
 C.week=week;
 C.day=(iso,view)=>{const today=isoToday(), T=dayTarget(wdOf(iso)), V=(view||week()).days.find(d=>d.iso===iso); ensureToday();
-  const meals=S.slots.map((s,si)=>{const w=V&&V.meals.find(m=>m.slot===s.key), eaten=iso===today&&S.eaten.done.includes(s.key), dm=dmMeal(iso,s.key), raw=mealOnDate(s,iso)||{}, src=iso===today?mealFor(s,todayIdx):raw;
+  const meals=S.slots.map((s,si)=>{const w=V&&V.meals.find(m=>m.slot===s.key), eaten=iso===today&&S.eaten.done.includes(s.key), dm=dmMeal(iso,s.key), raw=!blank(iso)&&mealOnDate(s,iso)||{}, src=iso===today?mealFor(s,todayIdx):raw;
     let items=(src.items||[]).map(i=>({pid:i.pid,g:num(i.g)})), name=src.name||"", dish=dm?dm.dish:raw.recipe||(raw.dish?"my:"+raw.dish:null), mac=sumItems(items), from="fresh", off=!!(dm&&dm.off), k=num(dm&&dm.k)||1;
     if(w){if(view){name=w.name; dish=w.dish; k=num(w.k)||1; items=(w.items||[]).map(([pid,g])=>({pid,g})); mac=w.mac} else if(w.mac) mac=w.mac; from=w.from; if(w.from==="cook"&&!w.mac){mac=null; name=w.name; dish=null; items=[]}}
     if(eaten&&!w) mac=mac.map(x=>x*partOf(s.key));
     const empty=off||!eaten&&!(mac&&mac[0]>0)&&from!=="cook";
-    return {slot:s.key,si,title:s.name,name:off?"Без этого приёма":empty?"":name.replace(DAYTAG,""),dish:empty?null:dish,items,mac,k,eaten,part:eaten?partOf(s.key):1,off,empty,lock:!!(dm&&dm.lock),from,why:w&&w.why||null,cook:w&&w.cook||null,box:w&&w.box||(dm&&dm.ready)||null,fit:iso===today&&!view&&fitOn(s.key),photo:empty?null:C.photo(dish,name,items),cat:!empty&&dish&&catOfRec(dish)||""}});
+    return {slot:s.key,si,title:s.name,name:off?"Без этого приёма":empty?"":name.replace(DAYTAG,""),dish:empty?null:dish,items,mac,k,eaten,part:eaten?partOf(s.key):1,off,empty,lock:!!(dm&&dm.lock),from,why:w&&w.why&&!(dm&&!dm.name&&!off&&!items.length&&!dm.bind)?w.why:null, /* приём, очищенный вами, — не нехватка */
+      cook:w&&w.cook||null,box:w&&w.box||(dm&&dm.ready)||null,fit:iso===today&&!view&&fitOn(s.key),photo:empty?null:C.photo(dish,name,items),cat:!empty&&dish&&catOfRec(dish)||""}});
   const extra=iso===today?extrasToday():((S.extras||{})[dkOf(pDate(iso))]||[]), tot=meals.reduce((a,m)=>m.mac?add(a,m.mac):a,Z()), ex=extra.reduce((a,x)=>add(a,exMac(x)),Z());
   return {iso,plan:wpDay(iso),menu:!!DM(iso),T,meals,extra,tot:add(tot,ex),part:meals.some(m=>!m.mac),log:(S.dayLog||{})[iso]||null,past:iso<today,today:iso===today}};
 C.fact=()=>{const T=dayTarget(todayIdx), f=factToday(); return {T,f,left:T.kcal-f[0],pct:T.kcal>0?f[0]/T.kcal:0}};
@@ -39,7 +41,7 @@ C.can=(iso,slot)=>iso>=isoToday()&&!(iso===isoToday()&&S.eaten.date===dateKey&&S
 const bare=items=>items.map(i=>({pid:i.pid,g:num(i.g)})).filter(i=>i.g>0);
 const costOf=items=>Math.round(items.reduce((a,i)=>a+priceOf(i.pid)*num(i.g)/1000,0)*100)/100;
 // записать меню даты: то, что в этом дне сейчас. Подгонка сегодняшних граммов становится обычными граммами, чтобы правка не изменилась после сохранения
-function own(iso){const cur=S.slots.map(s=>{const m=dmMeal(iso,s.key); if(m) return m; const v=mealOnDate(s,iso)||{}; return {slot:s.key,dish:v.recipe||(v.dish?"my:"+v.dish:null),name:(v.name||"").replace(DAYTAG,""),cost:costOf(v.items||[]),items:bare(v.items||[])}});
+function own(iso){const cur=S.slots.map(s=>{const m=dmMeal(iso,s.key); if(m) return m; if(blank(iso)) return HOLE(s.key); const v=mealOnDate(s,iso)||{}; return {slot:s.key,dish:v.recipe||(v.dish?"my:"+v.dish:null),name:(v.name||"").replace(DAYTAG,""),cost:costOf(v.items||[]),items:bare(v.items||[])}});
   const fit=iso===isoToday()?S.slots.filter(s=>fitOn(s.key)).map(s=>[s.key,bare(mealFor(s,todayIdx).items)]):[];
   if(!S.dayMenus||typeof S.dayMenus!=="object") S.dayMenus={}; const dm=S.dayMenus[iso]=Object.assign({},DM(iso)||{},{meals:cur,man:true}); fit.forEach(([k,items])=>{dmMeal(iso,k).items=items}); return dm}
 function seal(iso){const dm=DM(iso); dm.created=Date.now(); dm.cost=Math.round(dm.meals.reduce((a,m)=>a+num(m.cost),0)*100)/100;
@@ -52,10 +54,12 @@ function edit(cells,fn){if(cells.some(([i,k])=>!C.can(i,k))) return {ok:false,er
 const put=(iso,slot,m)=>{const dm=DM(iso), i=dm.meals.findIndex(x=>x.slot===slot), v=Object.assign({slot},m); if(i>=0) dm.meals[i]=v; else dm.meals.push(v); dm.meals.sort((a,b)=>S.slots.findIndex(x=>x.key===a.slot)-S.slots.findIndex(x=>x.key===b.slot))};
 // порция меняется целиком: пропорции рецепта сохраняются, штучное округляется до половинок
 C.scale=(rec,k)=>rec.items.filter(x=>num(x[1])>0).map(([c,g])=>[c,k===1?num(g):snapG(srcOf(c),num(g)*k)]);
-// во сколько раз взять рецепт, чтобы день сошёлся с нормой: остаток дня, а если другие приёмы пустые — доля этого приёма
-C.autoK=(iso,slot,rec)=>{const d=C.day(iso), m=recMac(rec)[0]; if(!(m>0)) return 1; const rest=d.meals.filter(x=>x.slot!==slot), sh=slotShares(wdOf(iso)), i=S.slots.findIndex(s=>s.key===slot);
-  const room=rest.some(x=>x.empty&&!x.off&&!x.eaten)||d.part?d.T.kcal*(sh[i]||0.25):d.T.kcal-rest.reduce((a,x)=>a+(x.mac?x.mac[0]:0),0)-d.extra.reduce((a,x)=>a+num(x.kcal),0);
-  return Math.round(Math.min(1.8,Math.max(0.6,room/m))*10)/10};
+// сколько КБЖУ остаётся на приём: остаток дня делится между ним и ещё пустыми приёмами по их обычным долям
+C.room=(iso,slot)=>{const d=C.day(iso), T=[d.T.kcal,d.T.p,d.T.f,d.T.c], sh=slotShares(wdOf(iso)), share=k=>sh[S.slots.findIndex(s=>s.key===k)]||0.1, me=d.meals.find(x=>x.slot===slot);
+  if(d.part) return T.map(v=>v*share(slot)); const open=d.meals.filter(x=>x.slot!==slot&&x.empty&&!x.off&&!x.eaten).reduce((a,x)=>a+share(x.slot),0), q=share(slot)/(share(slot)+open);
+  return T.map((v,i)=>Math.max(0,v-d.tot[i]+(me&&me.mac?me.mac[i]:0))*q)};
+// во сколько раз взять рецепт, чтобы день сошёлся с нормой
+C.autoK=(iso,slot,rec,room)=>{const m=recMac(rec)[0]; return m>0?Math.round(Math.min(1.8,Math.max(0.6,(room||C.room(iso,slot))[0]/m))*10)/10:1};
 C.setDish=(iso,slot,rec,k)=>{k=num(k)||1; if(!rec||!rec.items||!rec.items.length) return {ok:false,error:"dish"}; return edit([[iso,slot]],()=>{const items=wpItems(C.scale(rec,k)); put(iso,slot,{dish:rec.id,name:rec.name,k,cost:costOf(items),items,...(wpDay(iso)?{lock:true}:{})})})};
 C.setItems=(iso,slot,items,k)=>edit([[iso,slot]],()=>{const m=dmMeal(iso,slot), L=bare(items), had=m&&!m.off&&m.name&&m.name!==(S.slots.find(s=>s.key===slot)||{}).name; if(!L.length) return {ok:false,error:"dish"}; put(iso,slot,{dish:m&&m.dish||null,name:had&&(m.dish||(m.items||[]).length>1)?m.name:L.length===1?ruOf(P(L[0].pid)):"Свой набор",k:num(k)||1,cost:costOf(L),items:L,...(wpDay(iso)?{lock:true}:{})})});
 C.clear=(iso,slot)=>edit([[iso,slot]],()=>put(iso,slot,{dish:null,name:"Пропуск",cost:0,items:[],off:"skip"}));
@@ -66,6 +70,66 @@ C.lock=(iso,slot,on)=>wpEdit(()=>wpPutLock(iso,slot,on),[iso+"|"+slot]);
 C.setBox=(iso,slot,b)=>edit([[iso,slot]],()=>{const items=b.items.map(([pid,g])=>({pid,g})); if(wpDay(iso)) put(iso,slot,{dish:b.dish||null,name:b.name,k:1,cost:0,items,bind:{rd:b.id},rec:{items:clone(items)},ready:b.id,lock:true}); else put(iso,slot,{dish:b.dish||"rd:"+b.id,name:b.name,cost:0,items,ready:b.id})});
 // вернуть дню обычный рацион
 C.resetDay=iso=>{if(wpDay(iso)||!DM(iso)) return; const dm=DM(iso), keep=iso===isoToday()?dm.meals.filter(m=>S.eaten.done.includes(m.slot)):[]; if(keep.length) dm.meals=keep; else delete S.dayMenus[iso]; delete S.eaten.fitSig; commit()};
+/* ---------- Чистый рацион ---------- */
+/* «Сбросить всё»: S.profile.baseOff — повторяющийся рацион больше не подставляется сам. Ближайшие 7 дней получают пустые меню
+   (их понимают и покупки, и прежняя версия), дальше дни показываются пустыми. Сами блюда обычного рациона не стираются */
+const HOLE=slot=>({slot,dish:null,name:"",cost:0,items:[]});
+const ate=iso=>iso===isoToday()&&S.eaten&&S.eaten.date===dateKey&&S.eaten.done.length>0; // сегодня уже ели — меню дня не подменяем
+const blank=iso=>!!(S.profile&&S.profile.baseOff)&&iso>=isoToday()&&!DM(iso)&&!ate(iso);
+const fillBlank=()=>{if(!S||!S.slots||!(S.profile&&S.profile.baseOff)) return; if(!S.dayMenus||typeof S.dayMenus!=="object") S.dayMenus={};
+  wkIsos().forEach(iso=>{if(blank(iso)) S.dayMenus[iso]={created:Date.now(),cost:0,meals:S.slots.map(s=>HOLE(s.key)),man:true}})};
+const hasBase=()=>S.slots.some(s=>s.variants.some(v=>(v.items||[]).some(i=>num(i.g)>0)));
+C.canBase=()=>!!S.profile.baseOff&&hasBase();
+C.baseBack=()=>{delete S.profile.baseOff; Object.keys(S.dayMenus||{}).forEach(iso=>{const dm=DM(iso); if(iso>=isoToday()&&!wpDay(iso)&&dm.man&&dm.meals.every(m=>!m.off&&!(m.items||[]).length)) delete S.dayMenus[iso]}); delete S.eaten.fitSig; commit()};
+const tpl0=window.applyTemplate; window.applyTemplate=function(w){const x=tpl0(w); if(w!=="train"&&S.profile.baseOff) C.baseBack(); return x};
+// вместо блюд — пустые приёмы. Съеденное сегодня остаётся; если очищаются все дни плана, уходит и сам план с его готовками
+C.clearDays=isos=>{const t=isoToday(), L=isos.filter(i=>i>=t), before=JSON.stringify(S);
+  try{const pd=wkIsos().filter(wpDay); if(pd.length&&pd.every(i=>L.includes(i))) wpCancel();
+    for(const g of [L.filter(wpDay),L.filter(i=>!wpDay(i))]){const cells=g.flatMap(i=>S.slots.map(s=>[i,s.key])).filter(([i,k])=>C.can(i,k)); if(!cells.length) continue;
+      const x=edit(cells,()=>cells.forEach(([i,k])=>put(i,k,HOLE(k)))); if(!x.ok){wpBack(before); return x}}
+    return {ok:true}}catch(e){console.error(e); wpBack(before); return {ok:false,error:"write"}}};
+// рацион, запланированные готовки и покупки под них. Запасы, контейнеры, съеденное, вес и история остаются
+C.clearAll=()=>{const before=JSON.stringify(S), t=isoToday();
+  try{if(WP()) wpCancel(); S.mplan=null; PRP().ses.forEach(s=>{s.dishes=(s.dishes||[]).filter(d=>d.done)}); PRP().ses=PRP().ses.filter(s=>s.dishes.length);
+    const wk=wkIsos(); Object.keys(S.dayMenus||{}).forEach(i=>{if(i>t&&!wk.includes(i)) delete S.dayMenus[i]});
+    S.profile.baseOff=true; const x=C.clearDays(wk); if(!x.ok){wpBack(before); return x} fillBlank();
+    const sh=SH(); sh.bought={}; sh.extra=[]; delete sh.lot; commit(); return {ok:true}}catch(e){console.error(e); wpBack(before); return {ok:false,error:"write"}}};
+
+/* ---------- Порции под норму ---------- */
+/* Сначала меняется вся порция блюда, потом понемногу его главные продукты: источник белка, углеводов и жира (до трети от порции).
+   Овощи и приправы идут за порцией. Приёмы из общей готовки, из контейнеров и съеденные не трогаются */
+const kindOf=pid=>{const p=prodOf(pid), k=num(p&&p.kcal); if(!(k>=45)) return "v"; return num(p.p)*4/k>=0.35?"p":num(p.f)*9/k>=0.7?"f":num(p.c)*4/k>=0.6?"c":"v"};
+const miss=(m,T)=>{const q=(v,t)=>t>0?(v-t)/t:0, k=q(m[0],T.kcal), p=q(m[1],T.p), f=q(m[2],T.f), c=q(m[3],T.c); return 8*k*k+(p<0?4:1)*p*p+(f>0?1.2:0.4)*f*f+0.5*c*c};
+C.miss=miss;
+function solve(fixed,V,T){const G=["p","c","f"], X=V.map(v=>{const by={p:Z(),c:Z(),f:Z(),v:Z()}, hi={p:9,c:9,f:9}; v.items.forEach(i=>{const t=kindOf(i.pid), g=num(i.g); by[t]=add(by[t],sumItems([i])); if(t!=="v"&&g>0) hi[t]=Math.min(hi[t],Math.max(1,num(maxGOf(i.pid))/g))}); return {by,hi,s:1,h:{p:1,c:1,f:1},lo:Math.min(1,0.5/v.k),up:Math.max(1,2/v.k)}});
+  const tot=()=>X.reduce((a,x)=>{["p","c","f","v"].forEach(t=>{const q=x.s*(x.h[t]||1); a=a.map((v,i)=>v+x.by[t][i]*q)}); return a},fixed.slice());
+  const part=x=>["p","c","f","v"].reduce((a,t)=>a+x.by[t][0]*x.s*(x.h[t]||1),0);
+  const cost=()=>miss(tot(),T)+X.reduce((a,x,i)=>a+(V[i].t&&T.kcal>0?3*((part(x)-V[i].t)/T.kcal)**2:0)+0.02*(x.s-1)**2+G.reduce((b,t)=>b+0.06*(x.h[t]-1)**2,0),0); let best=cost();
+  const go=(o,k,lo,hi)=>{let ch=false; for(const d of [0.2,-0.2,0.05,-0.05,0.01,-0.01]) for(;;){const was=o[k], v=was+d; if(v<lo||v>hi) break; o[k]=v; const c=cost(); if(c<best-1e-9){best=c; ch=true} else {o[k]=was; break}} return ch};
+  for(let n=0;n<60;n++){let ch=false; X.forEach(x=>{ch=go(x,"s",x.lo,Math.min(x.up,...G.map(t=>x.by[t][0]>0?x.hi[t]/x.h[t]:9)))||ch}); if(!ch) break}
+  for(let n=0;n<60;n++){let ch=false; X.forEach(x=>{ch=go(x,"s",x.lo,x.up)||ch; G.forEach(t=>{if(x.by[t][0]>0) ch=go(x.h,t,0.7,Math.min(1.35,Math.max(1,x.hi[t]/x.s)))||ch})}); if(!ch) break}
+  // граммы — удобными числами, остаток разницы добираем шагами по 5 г
+  const out=V.map((v,i)=>v.items.map(it=>{const t=kindOf(it.pid), g=num(it.g)*X[i].s*(X[i].h[t]||1), n=snapG(prodOf(it.pid),g); return {pid:it.pid,g:n>0&&Math.abs(n/g-1)<0.6?n:Math.round(g*2)/2||num(it.g)}})); // четверть яйца в запеканке не становится целым яйцом
+  let m=add(fixed,sumItems(out.flat())), e=miss(m,T);
+  for(let n=0;n<40;n++){let b=null; out.forEach((L,i)=>L.forEach((it,j)=>{const t=kindOf(it.pid), u=unitSpec(prodOf(it.pid)), g0=num(V[i].items[j].g); if(t==="v"||g0<20||u&&!u.ml) return; for(const d of [5,-5]){const g=it.g+d; if(g<g0*X[i].s*0.65||g>Math.max(g0,Math.min(num(maxGOf(it.pid)),g0*X[i].s*1.4))) continue; const q=miss(add(m,sumItems([{pid:it.pid,g:d}])),T); if(q<e-1e-4&&(!b||q<b.q)) b={q,it,d}}})); if(!b) break; b.it.g+=b.d; m=add(m,sumItems([{pid:b.it.pid,g:b.d}])); e=b.q}
+  return {items:out,mac:m}}
+const free=(iso,m)=>C.can(iso,m.slot)&&!m.empty&&!m.off&&m.from==="fresh"&&!m.box&&!m.why&&m.items.length>0&&!!m.mac;
+/* Подогнать день. o.only(приём) — какие приёмы можно менять, o.T — к чему вести (без него — норма дня), o.dry — только посчитать */
+C.fitDay=(iso,o)=>{o=o||{}; const d=C.day(iso); if(d.part||d.past) return {ok:false,error:"part"}; const L=d.meals.filter(m=>free(iso,m)&&(!o.only||o.only(m))), T=o.T||d.T; if(!L.length) return {ok:false,error:"none"};
+  // отсчёт — от рецепта, а не от нынешних граммов: повторная подгонка даёт то же самое. Состав, изменённый руками, меняется от себя
+  const base=m=>{const rec=m.dish&&dishById(m.dish), I=rec?wpItems(C.scale(rec,1)):null, q=new Set(m.items.map(i=>i.pid)); return I&&I.length===q.size&&I.every(i=>q.has(i.pid))?{items:I,k:1}:{items:m.items,k:m.k}};
+  const fixed=d.tot.map((v,i)=>v-L.reduce((a,m)=>a+m.mac[i],0)), sh=slotShares(wdOf(iso)), q=m=>sh[m.si]||0.1, Q=L.reduce((a,m)=>a+q(m),0);
+  // t — обычная доля приёма: обед не становится меньше перекуса ради пары граммов белка
+  const x=solve(fixed,L.map(m=>Object.assign(base(m),{t:o.T?0:Math.max(0,T.kcal-fixed[0])*q(m)/Q})),T), was=miss(d.tot,T), now=miss(x.mac,T), ch=L.map((m,i)=>({m,items:x.items[i]})).filter(q=>JSON.stringify(q.items)!==JSON.stringify(bare(q.m.items)));
+  const R={ok:true,n:was-now>0.004?ch.length:0,before:d.tot,after:x.mac,T}; if(o.dry||!R.n) return R;
+  const z=edit(ch.map(q=>[iso,q.m.slot]),()=>ch.forEach(({m,items})=>{const e=dmMeal(iso,m.slot), rec=m.dish&&dishById(m.dish), b=rec?recMac(rec)[0]:m.mac[0]/(m.k||1); e.items=items; e.k=b>0?Math.max(0.1,Math.round(sumItems(items)[0]/b*10)/10):1; e.cost=costOf(items)}));
+  return z.ok?R:z};
+/* У продукта поменялись КБЖУ (old — прежние на 100 г): порции ближайших дней, где он есть, возвращаются к норме.
+   Если день и раньше был не по норме (или ещё не собран), порция возвращается к тому, что давала до правки */
+C.refit=(pid,old)=>{let days=0, batch=false; for(let k=0;k<7;k++){const iso=isoAdd(isoToday(),k), d=C.day(iso), U=d.meals.filter(m=>!m.eaten&&m.items.some(i=>i.pid===pid)); if(!U.length) continue; const F=U.filter(m=>free(iso,m)); if(F.length<U.length) batch=true; if(d.part) continue;
+    const p=P(pid), df=["kcal","p","f","c"].map(x=>num(p[x])-num(old[x])), g=U.reduce((a,m)=>a+m.items.reduce((b,i)=>b+(i.pid===pid?num(i.g):0),0),0)/100, was=d.tot.map((v,i)=>v-df[i]*g), full=!d.meals.some(m=>m.empty&&!m.off&&!m.eaten), near=full&&Math.abs(was[0]-d.T.kcal)<=d.T.kcal*0.1;
+    const x=C.fitDay(iso,{T:near?d.T:{kcal:was[0],p:was[1],f:was[2],c:was[3]},only:F.length?m=>F.some(y=>y.slot===m.slot):null}); if(x.ok&&x.n) days++}
+  return {days,batch}};
 // меню, поправленное руками, движок не пересобирает: контейнер, которого больше нет, просто освобождает приём
 const replan0=window.rdReplan; window.rdReplan=function(iso,slots){const dm=DM(iso); if(!dm||!dm.man) return replan0(iso,slots);
   dm.meals.forEach((m,i)=>{if(m.ready&&!rdById(m.ready)&&!(iso===isoToday()&&S.eaten.done.includes(m.slot))) dm.meals[i]={slot:m.slot,dish:null,name:"",cost:0,items:[]}})};

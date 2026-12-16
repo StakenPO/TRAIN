@@ -32,6 +32,8 @@ const URL0 = `http://127.0.0.1:${PORT}/`;
 const api = {
   ev, send, sleep, errs, URL0,
   async go(p){ await send('Page.navigate', { url: URL0 + (p || '') }); await sleep(1500) },
+  // час на часах страницы (дата настоящая): рацион, собранный после 16:00, начинается с завтра, поэтому сценарии не должны зависеть от времени запуска
+  async clock(h){ await send('Page.enable'); if(api._clk) await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:api._clk}); api._clk=(await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const R=Date,d=new R();d.setHours(${h},0,0,0);const o=d.getTime()-R.now();class D extends R{constructor(...x){if(x.length)super(...x);else super(R.now()+o)}static now(){return R.now()+o}}window.Date=D})()`})).result.identifier },
   async click(sel){ const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) return false; e.click(); return true})()`); if(!ok) throw new Error('no element '+sel); await sleep(350) },
   async type(sel, v){ await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); e.value=${JSON.stringify(v)}; e.dispatchEvent(new Event('input',{bubbles:true}))})()`) },
   async shot(name, full=true){ const h = full ? await ev('Math.min(Math.max(document.documentElement.scrollHeight,844),2400)') : 844;

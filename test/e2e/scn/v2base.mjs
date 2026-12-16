@@ -1,7 +1,7 @@
 // Подборки в новой версии (new.html): встроенная Mealprep, простые прежние блюда, план из выбранных источников, переход с загруженного файла
 export default async a => { const { ev, send, sleep } = a, ok = (c, m) => a.ok(c, m), js = e => ev(`(()=>{${e}})()`);
   const wait = async (e, n = 240) => { for (let i = 0; i < n; i++) { if (await ev(e)) return true; await sleep(250) } return false };
-  const boot = async () => { await a.go('new.html'); ok(await wait('document.documentElement.classList.contains("ready")'), 'страница не запустилась') };
+  const boot = async () => { await a.clock(10); await a.go('new.html'); ok(await wait('document.documentElement.classList.contains("ready")'), 'страница не запустилась') };
   const rows = k => ev(`(LB=LB0(),${k ? `LB.cat="${k}",` : ''}lbRows=[],lbBuild(),lbList().length)`);
   await boot(); await js('S.onboard=null; applyTemplate("food"); S.profile.manualKcal=2400; commit()');
 

@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="RATIO">
-<meta name="theme-color" content="#f8f1e7">
+<meta name="theme-color" content="#fbf7ef">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <title>RATIO</title>
@@ -16,6 +16,7 @@
 <body>
 <main id="app"><div class="boot"><span class="logo">RATIO</span></div></main>
 <nav id="nav" aria-label="Разделы"></nav>
+<div id="fx" aria-hidden="true"></div>
 
 <!-- Элементы, которые нужны движку из index.html: его окна, уведомления и таймер отдыха -->
 <div id="view" hidden></div><div hidden><div id="tabsIn"></div></div>
@@ -29,7 +30,7 @@
 
 <script src="v2/engine.js"></script>
 <script>
-ENGINE.start().then(()=>["v2/mealprep.js","v2/photos.js","v2/core.js","v2/ui.js","v2/app.js"].reduce((p,f)=>p.then(()=>ENGINE.load(f)),Promise.resolve())).then(()=>APP.start()).catch(e=>{console.error(e);
+ENGINE.start().then(()=>["v2/mealprep.js","v2/photos.js","v2/core.js","v2/motion.js","v2/ui.js","v2/app.js"].reduce((p,f)=>p.then(()=>ENGINE.load(f)),Promise.resolve())).then(()=>APP.start()).catch(e=>{console.error(e);
   document.getElementById("app").innerHTML='<div class="boot"><span class="logo">RATIO</span><p>Приложение не загрузилось. Ваши данные в порядке.</p><button class="bt" onclick="location.reload()">Попробовать ещё раз</button><a class="bt sec" href="index.html">Открыть прежнюю версию</a></div>'});
 </script>
 <script>
