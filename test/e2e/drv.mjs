@@ -3,7 +3,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { pathToFileURL } from 'node:url';
 const ROOT = path.resolve(process.argv[2]), OUT = process.argv[3], SCN = process.argv[4], DARK = process.argv[5] === 'dark';
 fs.mkdirSync(OUT, { recursive: true });
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/json', '.json':'application/json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/json', '.json':'application/json' };
 const ALT = process.env.ALT_ROOT ? path.resolve(process.env.ALT_ROOT) : null;
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); let base = ROOT;
   if (ALT && p.startsWith('/alt/')) { base = ALT; p = p.slice(4) }

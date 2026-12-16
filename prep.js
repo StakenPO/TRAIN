@@ -51,7 +51,7 @@ function alloc(o){const out={}, today=o.today, sl=o.slots||[], H=o.horizon||7, t
 /* Порции готовки или контейнера по заранее названным приёмам (план недели): cells [{iso,pos}] по порядку, pos — место среди обеда и ужина.
    Возвращает для каждого приёма null (порция есть) или причину: early — раньше готовки, late — позже срока, none — порции кончились */
 function assign(o){let left=Math.floor(num(o.n)+1e-9);
-  return (o.cells||[]).map(c=>{if(c.iso<o.from||c.iso===o.from&&c.pos<(o.fromPos||0)) return "early"; if(o.exp&&c.iso>o.exp) return "late"; if(left<=0) return "none"; left--; return null})}
+  return (o.cells||[]).map(c=>{if(c.iso<o.from||c.iso===o.from&&o.fromPos>0&&c.pos<o.fromPos) return "early"; if(o.exp&&c.iso>o.exp) return "late"; if(left<=0) return "none"; left--; return null})}
 
 const PREP={keepFor,split,portion,alloc,assign,isoAdd,days,FRIDGE_MAX,FREEZER,THAW,KEEP_RULES};
 if(typeof module!=="undefined"&&module.exports) module.exports=PREP; else (typeof window!=="undefined"?window:globalThis).PREP=PREP;

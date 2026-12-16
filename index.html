@@ -4339,6 +4339,7 @@ function sheetRd(id){const b=rdById(id); if(!b) return; ensureToday(); const tod
   const open=S.slots.filter(s=>!S.eaten.done.includes(s.key));
   openSheet(esc(b.name),`<div class="chips">${macChips(b.mac)}</div>
     <div class="note">На одну порцию${b.w?", ≈ "+b.w+" г":""}. Осталось ${fmtW(b.n)} ${plural(Math.ceil(b.n),["порция","порции","порций"])}${b.n0?" из "+fmtW(b.n0):""}, приготовлено ${dateTxt(b.made)}. ${rdFrozen(b)?"В морозилке с "+dateTxt(b.frz)+", лучше съесть до "+dateTxt(b.exp)+". Перед едой — «Разморозил».":dl<0?"Срок хранения прошёл — лучше проверить.":dl===0?"Лучше съесть сегодня.":"Хранить до "+dateTxt(b.exp)+"."}${b.thaw?" Разморожено "+dateTxt(b.thaw)+" — повторно не замораживать.":""}</div>
+    ${Array.isArray(b.fz)&&b.fz.some(i=>i>=today)?`<div class="hint warn">В морозилке порции на ${esc(b.fz.filter(i=>i>=today).map(dateTxt).join(", "))}. Достаньте накануне вечером и держите в холодильнике.</div>`:""}
     ${rdExtTxt(b)}
     <div class="grp">Съел порцию</div>
     ${open.map(s=>{const dm=dmMeal(today,s.key); return `<button class="btn block" data-act="rd_eat" data-id="${esc(b.id)}" data-k="${esc(s.key)}">${dm&&dm.ready===b.id?esc(s.name)+" — по плану":"Вместо «"+esc(s.name)+"»"}</button>`}).join("")}
@@ -4371,8 +4372,8 @@ function sesDishOf(d,n){return {key:uid("k"),dish:d.id,name:d.name,n:n||3,portio
   items:d.items.filter(([,g])=>num(g)>0).map(([cid,g])=>[cid,stockSub(cid,num(g)*(n||3))||ownId(cid)||null,num(g)])}}
 // незавершённые блюда: [{s,d,day}] — day: дней от сегодня (пропущенная готовка — сегодня)
 function prepOpen(){const today=isoToday(); return PRP().ses.flatMap(s=>(s.dishes||[]).filter(d=>!d.done&&num(d.n)>0).map(d=>({s,d,day:Math.max(0,daysBetween(today,s.date))})))}
-// срок хранения по умолчанию: выбранный в прошлый раз для этого блюда, иначе по составу рецепта
-function prepKeep(d){const k=PRP().keep[d.dish]; if(num(k)>0) return {days:num(k),why:"как в прошлый раз для этого блюда"};
+// срок хранения по умолчанию: выбранный в прошлый раз для этого блюда, иначе по составу рецепта; d.keep задаёт готовка «за один раз»
+function prepKeep(d){if(num(d.keep)>0) return {days:num(d.keep),why:"часть порций хранится в морозилке"}; const k=PRP().keep[d.dish]; if(num(k)>0) return {days:num(k),why:"как в прошлый раз для этого блюда"};
   return PREP.keepFor([d.name].concat((d.items||[]).filter(x=>num(x[2])>5).map(x=>ruOf(P(x[1])||srcOf(x[0])))))}
 // какие приёмы займут будущие порции (после настоящих контейнеров)
 function prepVirt(){const O=prepOpen(); if(!O.length) return {}; const today=isoToday(), taken=rdAlloc(), held=wpHeld();
@@ -4921,7 +4922,7 @@ function ckDone(){const c=ctx.ck; if(!c) return; let s=sesById(c.sid), d=sesDish
   const pr=PREP.portion(src.map(([pid,use])=>({pid,use})),f.n,f.w), bx=rdAdd(d.name,d.dish,f.n,pr.items);
   Object.assign(bx,{id:rid,op,n0:f.n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(pr.w) bx.w=pr.w;
   d.done={op,rd:rid,at:isoToday(),n:f.n};
-  const rule=PREP.keepFor([d.name].concat(src.map(([pid])=>ruOf(P(pid))))).days; if(keep!==rule) PRP().keep[d.dish]=keep; else delete PRP().keep[d.dish];
+  const rule=PREP.keepFor([d.name].concat(src.map(([pid])=>ruOf(P(pid))))).days; if(!(num(d.keep)>0)){if(keep!==rule) PRP().keep[d.dish]=keep; else delete PRP().keep[d.dish]}
   const rpd=dishById(d.dish); if(rpd){rpPut(rpd,{i:[],s:[]})} // приготовлено — отметки больше не нужны
   ctx={}; closeSheet(); commit(); sheetRd(rid)}
 // что взято не из запасов
