@@ -7,6 +7,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const ALT = process.env.ALT_ROOT ? path.resolve(process.env.ALT_ROOT) : null;
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); let base = ROOT;
   if (ALT && p.startsWith('/alt/')) { base = ALT; p = p.slice(4) }
+  // /cf/ — то же приложение, но адреса страниц без .html, как на Cloudflare Pages
+  if (p.startsWith('/cf/')) { const q0 = new URL(q.url, 'http://x').search, m = p.match(/^(.*\/)([a-z]+)\.html$/); if (m) { r.writeHead(307, { location: m[1] + (m[2] === 'index' ? '' : m[2]) + q0 }); return r.end() } p = p.slice(3); if (p === '/new') p = '/new.html' }
   if (p === '/') p = '/index.html';
   const f = path.join(base, p); if (!f.startsWith(base) || !fs.existsSync(f)) { r.writeHead(404); return r.end() }
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r) });

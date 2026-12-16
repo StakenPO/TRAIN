@@ -12,9 +12,10 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <script>
-/* Обычный адрес и иконка на телефоне открывают новую версию (new.html). Эта, прежняя, — по прямому адресу index.html.
+/* Обычный адрес и иконка на телефоне открывают новую версию (new.html). Эта, прежняя, — по адресу ./?old (на GitHub Pages ещё и index.html;
+   Cloudflare сам переводит index.html на обычный адрес, поэтому нужна пометка old).
    plaintext: остаток страницы не выполняется, иначе ярлык «Съел» сработал бы дважды */
-if(/\/$/.test(location.pathname)){location.replace("new.html"+location.search+location.hash); document.write('<plaintext style="display:none">')}
+if(/\/$/.test(location.pathname)&&!/[?&]old\b/.test(location.search)){location.replace("new.html"+location.search+location.hash); document.write('<plaintext style="display:none">')}
 </script>
 <script>window.__STANDALONE__=true;</script>
 <title>RATIO</title>

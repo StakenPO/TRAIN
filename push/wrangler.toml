@@ -8,7 +8,7 @@ crons = ["* * * * *"]
 
 [vars]
 # Адреса, с которых открывают приложение: GitHub Pages и копия на Cloudflare
-ORIGINS = "https://stakenpo.github.io,https://train.ronni-cooperation.workers.dev,http://localhost:8080,http://127.0.0.1:8080"
+ORIGINS = "https://stakenpo.github.io,https://train.ronni-cooperation.workers.dev,https://ratio-app.racion-app.workers.dev,http://localhost:8080,http://127.0.0.1:8080"
 VAPID_SUBJECT = "https://stakenpo.github.io/TRAIN/"
 # Открытый ключ VAPID; закрытый хранится в секрете VAPID_PRIVATE (wrangler secret put)
 VAPID_PUBLIC = "BNRZvy8JH1UhS4dYAAAfGJMFcn6d2YWw6oneyeGRqrR1Oyv-Z17sWfnCd9fEvrQflnVYyHOSZkkun6_ZSbyhALc"

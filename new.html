@@ -32,7 +32,7 @@
 <script src="v2/engine.js"></script>
 <script>
 ENGINE.start().then(()=>["v2/mealprep.js","v2/photos.js","v2/core.js","v2/motion.js","v2/ui.js","v2/app.js"].reduce((p,f)=>p.then(()=>ENGINE.load(f)),Promise.resolve())).then(()=>APP.start()).catch(e=>{console.error(e);
-  document.getElementById("app").innerHTML='<div class="boot"><span class="logo">RATIO</span><p>Приложение не загрузилось. Ваши данные в порядке.</p><button class="bt" onclick="location.reload()">Попробовать ещё раз</button><a class="bt sec" href="index.html">Открыть прежнюю версию</a></div>'});
+  document.getElementById("app").innerHTML='<div class="boot"><span class="logo">RATIO</span><p>Приложение не загрузилось. Ваши данные в порядке.</p><button class="bt" onclick="location.reload()">Попробовать ещё раз</button><a class="bt sec" href="./?old">Открыть прежнюю версию</a></div>'});
 </script>
 <script>
 if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{})})}
