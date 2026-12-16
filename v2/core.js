@@ -178,13 +178,12 @@ function cooked(s,d){const n=num(d.n), op=uid("c"), rid=uid("rd"), src=[], P0=C.
   (d.items||[]).forEach(x=>{const use=Math.round(num(x[2])*n*10)/10; if(!(use>0)) return; const pid=prepPid(x)||ensureProd(x[0]), z=PREP.split(use,null,stG(pid)); let t=0; if(z.stock>0) t=stTakeP(pid,z.stock,"Приготовил: "+d.name,{op,rd:rid,ses:s.id,use,ext:z.ext}).t; src.push([pid,use,t,Math.round((use-t)*10)/10])});
   const pr=PREP.portion(src.map(([pid,use])=>({pid,use})),n), bx=rdAdd(d.name,d.dish,n,pr.items); if(num(d.w)>0) bx.w=num(d.w); Object.assign(bx,{id:rid,op,n0:n,ses:s.id,src,keep,exp:isoAdd(isoToday(),keep)}); if(fz.length) bx.fz=fz;
   d.done={op,rd:rid,at:isoToday(),n}; const rec=dishById(d.dish); if(rec) rpPut(rec,{i:[],s:[]})}
-C.cookAll=sid=>{const s=sesById(sid); if(!s) return {ok:false}; const before=JSON.stringify(S); try{const L=s.dishes.filter(d=>!d.done&&num(d.n)>0); L.forEach(d=>cooked(s,d)); commit(); return {ok:true,n:L.reduce((a,d)=>a+num(d.n),0)}}catch(e){console.error(e); wpBack(before); return {ok:false,error:"write"}}};
+C.cookAll=(sid,keys)=>{const s=sesById(sid); if(!s) return {ok:false}; const before=JSON.stringify(S); try{const L=s.dishes.filter(d=>!d.done&&num(d.n)>0&&(!keys||keys.includes(d.key))); L.forEach(d=>cooked(s,d)); commit(); return {ok:true,n:L.reduce((a,d)=>a+num(d.n),0)}}catch(e){console.error(e); wpBack(before); return {ok:false,error:"write"}}};
 // что достать из морозилки сегодня вечером на завтра
 C.thaw=()=>{const t=isoAdd(isoToday(),1); if(!wpDay(t)) return []; return S.slots.map(s=>dmMeal(t,s.key)).filter(m=>m&&m.ready&&((rdById(m.ready)||{}).fz||[]).includes(t)).map(m=>m.name)};
 C.frozenN=b=>{const t=isoToday(), F=new Set((b.fz||[]).filter(i=>i>t)); return F.size?Math.min(Math.floor(num(b.n)),wpCells().filter(c=>c.m.ready===b.id&&F.has(c.iso)).length):0};
 
-/* Порядок действий на всю готовку. Шаги одного блюда идут подряд; пока что-то тушится или печётся само, берётся шаг другого блюда.
-   Первым — блюдо, которому осталось дольше всех. Время — оценка: минуты из текста шага, иначе по виду действия */
+/* Вид и длительность шага: минуты из текста, иначе по виду действия. Это оценка */
 const GRAIN=/отвар\S* (?:и \S+ )?(рис|паст|спагетти|лапш|гречк|макарон|яйц)|(рис|паст|спагетти|лапш|гречк)\S* отвар/i;
 C.stepInfo=(text,n)=>{const t=text.toLowerCase(), M=[...t.matchAll(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(минут|мин|час(?:а|ов)?(?![а-яё]))/g)].map(m=>num(m[2]||m[1])*(m[3].startsWith("час")?60:1)), min=M.length?Math.max(...M):0, deg=(t.match(/(\d{3})\s*°/)||[])[1];
   if(/холодильник/.test(t)&&(min>=60||/с вечера/.test(t))) return {kind:"rest",min:min||60};
@@ -195,24 +194,18 @@ C.stepInfo=(text,n)=>{const t=text.toLowerCase(), M=[...t.matchAll(/(\d+)(?:\s*[
   if(/сверн|конверт|обжать|слепи|сформир/.test(t)) return {kind:"work",min:Math.max(4,Math.round(n*1.5))};
   const big=1+Math.max(0,n-3)*0.08; // больше порций — дольше резать и жарить
   return {kind:"work",min:Math.round((min>0&&min<=40?min+2:/обжар|жарить/.test(t)?9:/нарез|натер|поруб|почист/.test(t)?7:4)*(/жар|нарез|натер|поруб/.test(t)?big:1))}};
-C.timeline=list=>{ // list: [{id,name,n,steps,t}]
-  const D=list.map((d,k)=>{const st=(d.steps.length?d.steps:["Приготовить «"+d.name+"»"]).map((text,i)=>Object.assign({dish:k,id:d.id,i,text},d.steps.length?C.stepInfo(text,d.n):{kind:"work",min:d.t||20})); return {st,at:0,ready:0,soft:[],left:0}});
-  const rest=[], out=[], ovens=[]; let t=0, guard=0;
-  D.forEach(d=>{let cold=false; d.st=d.st.filter(s=>{if(s.kind==="rest") cold=true; if(cold) rest.push(s); return !cold}); d.st.forEach((s,i)=>{s.last=i===d.st.length-1})}); const tail=d=>d.st.slice(d.at).reduce((a,s)=>a+s.min,0);
-  while(D.some(d=>d.at<d.st.length)&&guard++<2000){
-    const can=D.filter(d=>d.at<d.st.length).map(d=>{const s=d.st[d.at]; let from=d.ready; if(d.soft.length&&(s.last||/рис|паст|спагетти|лапш|гречк|смеш|соедин|вмеш|разлож|добав|яйц/i.test(s.text))) from=Math.max(from,...d.soft);
-      if(s.oven) ovens.forEach(o=>{if(o.end>from&&o.deg!==1&&s.oven!==1&&Math.abs(o.deg-s.oven)>15) from=Math.max(from,o.end)}); return {d,s,from}});
-    const now=can.filter(x=>x.from<=t); if(!now.length){t=Math.min(...can.map(x=>x.from)); continue}
-    const x=now.sort((a,b)=>tail(b.d)-tail(a.d))[0], s=x.s, d=x.d; s.start=t; s.end=t+s.min; out.push(s); d.at++;
-    if(s.kind==="work"){t=s.end; d.ready=t} else {if(s.oven) ovens.push({deg:s.oven,end:s.end}); t+=3; if(s.kind==="soft"){d.soft.push(s.end); d.ready=t} else d.ready=s.end}}
-  return {steps:out,rest,total:out.reduce((a,s)=>Math.max(a,s.end),0),hands:out.reduce((a,s)=>a+(s.kind==="work"?s.min:3),0)}};
+// шаги одного блюда по порядку и сколько оно занимает. soft — варится само, пока вы делаете следующий шаг; rest — остывает уже после готовки
+C.dishSteps=(steps,n,t0)=>{let t=0, soft=0, cold=false; const L=(steps.length?steps:["Приготовить блюдо"]).map((text,i)=>Object.assign({i,text},steps.length?C.stepInfo(text,n):{kind:"work",min:t0||20}));
+  L.forEach(x=>{if(x.kind==="rest") cold=true; if(cold) return; if(x.kind==="soft"){soft=Math.max(soft,t+x.min); t+=3} else t+=x.min}); return {list:L,total:Math.max(t,soft)}};
 // одно блюдо с порциями разного размера готовится вместе: groups — блюда, of — номер группы по ключу
 // вес сырых продуктов одной порции: по нему готовое блюдо делится между обычной и увеличенной порцией
 C.raw=d=>(d.items||[]).reduce((a,z)=>a+num(z[2]),0);
 // готовое блюдо взвесили целиком: сколько граммов класть в каждый контейнер, чтобы КБЖУ сошлись
-C.setWeight=(s,g,w)=>{const W=num(w); g.L.forEach(d=>{if(W>=20&&W<=60000&&g.mass>0) d.w=Math.round(W*C.raw(d)/g.mass); else delete d.w}); ROOT.updatedAt=Date.now(); saveLocal()};
-C.sesLine=s=>{const G=[], of={}; s.dishes.filter(d=>!d.done&&num(d.n)>0).forEach(d=>{let k=d.dish?G.findIndex(g=>g.id===d.dish):-1; if(k<0){k=G.length; G.push({id:d.dish,name:d.name,n:0,steps:C.steps(d),t:C.timeOf(d),L:[],mass:0})} const g=G[k]; g.n+=num(d.n); g.L.push(d); g.mass+=C.raw(d)*num(d.n); of[d.key]=k});
-  G.forEach(g=>{const by=new Map(); g.L.forEach(d=>(d.items||[]).forEach(z=>{const p=P(prepPid(z))||srcOf(z[0]); if(!p) return; const x=by.get(p.id)||{p,g:0}; x.g+=num(z[2])*num(d.n); by.set(p.id,x)})); g.items=[...by.values()]; const X=C.stepAmt(g.steps,g.items), Y=C.spices(dishById(g.id),g.n,g.steps); g.at=X.at; g.rest=X.rest; g.sp=Y.at; g.spRest=Y.rest}); return Object.assign(C.timeline(G),{groups:G,of})};
+C.setWeight=(s,g,w)=>{const W=num(w); g.L.forEach(d=>{if(W>=20&&W<=60000&&g.mass>0) {d.w=Math.round(W*C.raw(d)/g.mass); d.wt=W} else {delete d.w; delete d.wt}}); ROOT.updatedAt=Date.now(); saveLocal()};
+C.sesLine=s=>{const G=[]; s.dishes.filter(d=>num(d.n)>0).forEach(d=>{let g=d.dish&&G.find(q=>q.id===d.dish); if(!g){g={id:d.dish,name:d.name,steps:C.steps(d),t:C.timeOf(d),A:[]}; G.push(g)} g.A.push(d)});
+  G.forEach(g=>{const O=g.A.filter(d=>!d.done); g.done=!O.length; g.L=g.done?g.A:O; g.n=g.L.reduce((a,d)=>a+num(d.n),0); g.mass=g.L.reduce((a,d)=>a+C.raw(d)*num(d.n),0); Object.assign(g,C.dishSteps(g.steps,g.n,g.t)); g.chill=g.list.some(x=>x.kind==="rest")});
+  G.sort((a,b)=>b.chill-a.chill); // первым — то, что потом долго остывает; остальные в порядке плана
+  G.forEach(g=>{const by=new Map(); g.L.forEach(d=>(d.items||[]).forEach(z=>{const p=P(prepPid(z))||srcOf(z[0]); if(!p) return; const x=by.get(p.id)||{p,g:0}; x.g+=num(z[2])*num(d.n); by.set(p.id,x)})); g.items=[...by.values()]; const X=C.stepAmt(g.steps,g.items), Y=C.spices(dishById(g.id),g.n,g.steps); g.at=X.at; g.rest=X.rest; g.sp=Y.at; g.spRest=Y.rest}); return {groups:G,total:G.filter(g=>!g.done).reduce((a,g)=>a+g.total,0)}};
 /* Сколько чего брать в каждом шаге. В рецептах шаги без граммов: продукт показывается там, где назван впервые.
    Сначала прямое название, потом общее слово («овощи», «соус», «сыр»). Не названное ни в одном шаге идёт отдельным списком */
 // [продукт, слово в шаге, что вычеркнуть из шага перед поиском, запасное слово]. Буква «ё» заранее заменена на «е»
