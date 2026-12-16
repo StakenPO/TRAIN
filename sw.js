@@ -1,6 +1,6 @@
 // Работа без интернета. Страница берётся из сети, если она есть (так обновления видны сразу),
 // иначе из сохранённой копии. При обновлении файлов поменяйте номер версии.
-const CACHE="racion-v63";
+const CACHE="racion-v64";
 // Фото рецептов — в своём кэше: он не зависит от версии, и после обновления фото не скачиваются заново (то же имя в index.html)
 const IMG="racion-img-v2";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./html5-qrcode.min.js","./menu.js","./products.js","./recipes.js","./stock.js","./prep.js","./library.js","./planner.js","./week.js",

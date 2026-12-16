@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..', '..');
 const ALL = ['compat','f2','fx','hist','empty','a11y','ob','wk','wk2','rc','rc4','rc5','fr','act','wks','pasta','fix','blank',
-  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49','recipes','compat50','stock','compat52','stock2','mealprep','compat100','library','catview','recipage','compat55','weekplan','planguard','compat61','weeklock','weekview','weekdraft','weekcard','weekkeep','weekrecalc','compat62','owndish','v2','v2base','v2once','v2fix','v2cook','v2motion','v2clear'];
+  'wkhome','wkswap','prep','swap','swap2','eggs','ready','perf','portions','schema','golden','catalog','compat49','recipes','compat50','stock','compat52','stock2','mealprep','compat100','library','catview','recipage','compat55','weekplan','planguard','compat61','weeklock','weekview','weekdraft','weekcard','weekkeep','weekrecalc','compat62','owndish','v2','v2base','v2once','v2fix','v2cook','v2motion','v2clear','v2start'];
 const list = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const SEED = process.env.SEED || path.join(ROOT, 'test', 'fixtures', 'seed.json');
 let bad = 0; const t0 = Date.now();

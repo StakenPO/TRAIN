@@ -1,0 +1,14 @@
+// Обычный адрес сайта открывает новую версию: с теми же данными, с ярлыками и без сети; прежняя — по адресу index.html
+export default async a => { const { ev, send, sleep, URL0 } = a, ok = (c, m) => a.ok(c, m);
+  const open = async (u, n = 80) => { await send('Page.navigate', { url: URL0 + u }); await sleep(600); for (let i = 0; i < n; i++) { if (await ev('location.pathname.endsWith("/new.html")&&document.documentElement.classList.contains("ready")').catch(() => false)) return true; await sleep(250) } return false };
+  // данные, записанные прежней версией, видны в новой
+  await a.go('index.html'); ok(await ev('location.pathname.endsWith("/index.html")&&typeof render==="function"&&!window.CORE'), 'прежняя версия не открылась по своему адресу');
+  await ev('S.onboard=null; applyTemplate("food"); S.profile.weight=77.7; commit(); saveLocal(); 0'); ok(await open(''), 'обычный адрес не открыл новую версию'); ok(await ev('S.profile.weight') === 77.7, 'данные прежней версии не видны');
+  // ярлыки: действие ровно один раз
+  await ev('S.eaten.done=[]; commit(); saveLocal(); 0'); ok(await open('?go=eat'), 'ярлык «Съел» не открылся'); await sleep(300); ok(await ev('S.eaten.done.length') === 1 && await ev('location.search') === '', 'ярлык «Съел» отметил приёмов: ' + await ev('S.eaten.done.length'));
+  ok(await open('?go=weight'), 'ярлык «Вес» не открылся'); await sleep(300); ok(await ev('!document.getElementById("sheet").hidden'), 'ярлык «Вес» не открыл окно');
+  ok(await open('?go=train'), 'ярлык «Тренировка» не открылся'); a.log('тренировка: ' + await ev('location.hash'));
+  // без сети — с обычного адреса
+  for (let i = 0; i < 60 && !await ev('navigator.serviceWorker.controller&&caches.keys().then(k=>k.some(x=>/^racion-v/.test(x)))'); i++) await sleep(250); await sleep(1500);
+  await send('Network.enable'); await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); const n = a.errs.length; ok(await open(''), 'без сети не открылось'); ok(await ev('S.profile.weight') === 77.7 && await ev('app.textContent.length') > 100, 'без сети нет данных'); a.errs.length = n;
+}
